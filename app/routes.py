@@ -21,6 +21,7 @@ def inject_globals():
     """모든 화면에서 쓰는 값(데모 모드 여부, 숫자 표시 함수)."""
     return {
         "demo_mode": current_app.config["DEMO_MODE"],
+        "repo_url": current_app.config.get("SITE_REPO_URL", ""),
         "fmt": format_number,
         "eok": format_krw_eok,
     }

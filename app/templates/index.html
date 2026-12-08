@@ -8,7 +8,10 @@
     <button type="submit">검색</button>
   </form>
   {% if demo_mode and not query %}
-  <p class="hint">데모 모드에서는 <a href="?q=가상">가상 회사 3곳</a>을 검색할 수 있습니다.</p>
+  <p class="hint">데모 모드에서는 가상 회사 3곳을 볼 수 있습니다:
+    <a href="{{ url_for('main.company', corp_code='99000001') }}">한빛정밀(정상)</a> ·
+    <a href="{{ url_for('main.company', corp_code='99000003') }}">푸른식품(관심)</a> ·
+    <a href="{{ url_for('main.company', corp_code='99000002') }}">새벽건설(위험)</a></p>
   {% endif %}
 </section>
 

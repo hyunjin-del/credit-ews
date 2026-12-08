@@ -162,3 +162,20 @@ def test_long_filing_list_is_collapsed_and_flagged(tmp_path):
     assert "경보 관련" in html
     assert 'href="#rules"' in html and 'id="rules"' in html
     assert html.index('id="rules"') < html.index('id="finance"') < html.index('id="filings"')  # 점검 결과가 위쪽
+
+
+# ---------- 배포 관련 ----------
+def test_repo_link_in_footer_only_when_configured(tmp_path):
+    from app import create_app
+    with_link = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": str(tmp_path / "a.sqlite3"),
+                            "SITE_REPO_URL": "https://github.com/example/credit-ews"})
+    assert "https://github.com/example/credit-ews" in with_link.test_client().get("/").get_data(as_text=True)
+    without = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": str(tmp_path / "b.sqlite3"),
+                          "SITE_REPO_URL": ""})
+    assert "GitHub에서 코드 보기" not in without.test_client().get("/").get_data(as_text=True)
+
+
+def test_demo_home_links_to_three_example_companies(demo_app):
+    html = demo_app.test_client().get("/").get_data(as_text=True)
+    for code in ("99000001", "99000002", "99000003"):
+        assert f"/company/{code}" in html
