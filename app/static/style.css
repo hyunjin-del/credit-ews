@@ -178,6 +178,29 @@ html { scroll-behavior: smooth; }
 .more summary::-webkit-details-marker { display: none; }
 .more[open] summary { color: var(--muted); }
 
+/* 로그인 */
+.topsearch { margin-left: auto; }
+.userbox { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #d1d5db; }
+.topsearch + .userbox { margin-left: 0; }
+.userbox button {
+  padding: 6px 12px; border: 1px solid #374151; border-radius: 8px; background: #1f2937;
+  color: #fff; font: inherit; cursor: pointer;
+}
+.userbox button:hover { background: #374151; }
+.login-card { max-width: 420px; margin: 48px auto; }
+.login-title { margin: 0 0 6px; font-size: 24px; }
+.login-form { display: grid; gap: 14px; margin-top: 18px; }
+.login-form label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.login-form input {
+  padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 400;
+}
+.login-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.login-form button {
+  padding: 12px; border: 0; border-radius: 8px; background: var(--accent); color: #fff;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.login-form button:hover { filter: brightness(1.08); }
+
 @media (max-width: 900px) {
   .risk { grid-template-columns: 1fr; }
 }

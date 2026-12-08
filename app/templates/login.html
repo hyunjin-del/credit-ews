@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}로그인 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<section class="card login-card">
+  <h1 class="login-title">로그인</h1>
+  <p class="muted">허용된 사람만 이용할 수 있는 사이트입니다. 받은 아이디와 비밀번호를 입력하세요.</p>
+
+  {% if no_accounts %}
+  <div class="alert">아직 로그인 계정이 설정되지 않았습니다.
+    관리자는 Render의 <b>Environment</b>에 <code>SITE_USERS</code> 값을 추가해 주세요.</div>
+  {% endif %}
+  {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="{{ url_for('auth.login') }}" class="login-form">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label>아이디
+      <input type="text" name="username" value="{{ username }}" autocomplete="username" required {% if not username %}autofocus{% endif %}>
+    </label>
+    <label>비밀번호
+      <input type="password" name="password" autocomplete="current-password" required {% if username %}autofocus{% endif %}>
+    </label>
+    <button type="submit">로그인</button>
+  </form>
+</section>
+{% endblock %}

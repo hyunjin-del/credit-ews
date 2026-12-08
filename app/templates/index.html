@@ -12,6 +12,11 @@
     <a href="{{ url_for('main.company', corp_code='99000001') }}">한빛정밀(정상)</a> ·
     <a href="{{ url_for('main.company', corp_code='99000003') }}">푸른식품(관심)</a> ·
     <a href="{{ url_for('main.company', corp_code='99000002') }}">새벽건설(위험)</a></p>
+  {% elif not query %}
+  <p class="hint">예시로 검색해 보기:
+    <a href="{{ url_for('main.index', q='삼성전자') }}">삼성전자</a> ·
+    <a href="{{ url_for('main.index', q='현대건설') }}">현대건설</a> ·
+    <a href="{{ url_for('main.index', q='카카오') }}">카카오</a></p>
   {% endif %}
 </section>
 

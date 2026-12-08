@@ -1,6 +1,7 @@
 # Render 배포 설정 (Blueprint)
 # Render에서 New → Blueprint → 이 저장소를 고르면 아래 설정대로 사이트가 만들어집니다.
 # DART_API_KEY를 넣지 않으면 가상 회사 데이터로 도는 데모 모드로 배포됩니다.
+# Render에서는 로그인이 필수입니다. SITE_USERS에 허용할 계정을 넣어야 들어갈 수 있습니다.
 services:
   - type: web
     name: credit-ews
@@ -12,3 +13,9 @@ services:
     envVars:
       - key: SITE_REPO_URL      # 화면 아래쪽에 표시할 GitHub 저장소 주소
         value: https://github.com/hyunjin-del/credit-ews
+      - key: SECRET_KEY         # 로그인 쿠키 서명용 비밀 값 (Render가 무작위로 만들어 줌)
+        generateValue: true
+      - key: SITE_USERS         # 허용할 계정. 예) hyunjin:비밀번호1,friend:비밀번호2
+        sync: false             # 값은 Render 화면(Environment)에서 직접 입력 — GitHub에 올리지 않음
+      - key: DART_API_KEY       # DART 인증키. 넣으면 실제 회사 조회, 비우면 데모 모드
+        sync: false

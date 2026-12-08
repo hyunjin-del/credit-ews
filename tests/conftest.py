@@ -1,10 +1,14 @@
 """테스트에서 같이 쓰는 준비물(fixture)입니다."""
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# .env에 로그인 계정을 적어 두었더라도 테스트는 로그인 없이 시작합니다.
+os.environ["SITE_USERS"] = ""
+os.environ.pop("RENDER", None)
 
 from app import create_app  # noqa: E402
 from app.dart_client import NoDataError  # noqa: E402
@@ -71,9 +75,14 @@ class FakeNtsClient:
         return {"code": self.code, "label": labels[self.code], "end_date": "20261130" if self.code == "03" else ""}
 
 
+# 기존 화면 테스트는 로그인 없이 돌립니다(로그인은 tests/test_auth.py에서 따로 확인).
+NO_LOGIN = {"SITE_USERS": "", "ON_RENDER": False}
+
+
 @pytest.fixture
 def demo_app(tmp_path):
-    app = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": str(tmp_path / "demo.sqlite3")})
+    app = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": str(tmp_path / "demo.sqlite3"),
+                      **NO_LOGIN})
     app.config["TESTING"] = True
     return app
 
@@ -87,7 +96,7 @@ def fake_client():
 def live_app(tmp_path, fake_client):
     app = create_app({
         "DEMO_MODE": False, "DART_API_KEY": "test-key",
-        "DATABASE_PATH": str(tmp_path / "live.sqlite3"), "DART_CLIENT": fake_client,
+        "DATABASE_PATH": str(tmp_path / "live.sqlite3"), "DART_CLIENT": fake_client, **NO_LOGIN,
     })
     app.config["TESTING"] = True
     return app
