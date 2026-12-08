@@ -137,6 +137,15 @@ class DartClient:
         )
         return data.get("list", [])
 
+    # ---------- 5. 감사의견 ----------
+    def get_audit_opinion(self, corp_code: str, year: int, report: str = "annual") -> list[dict]:
+        """회계감사인의 명칭과 감사의견(사업보고서 기준). 당기·전기 등 여러 행이 올 수 있습니다."""
+        data = self._get_json(
+            "accnutAdtorNmNdAdtOpinion.json", corp_code=corp_code, bsns_year=str(year),
+            reprt_code=REPORT_CODES[report],
+        )
+        return data.get("list", [])
+
 
 def parse_corp_code_zip(content: bytes) -> list[dict]:
     """corpCode.xml ZIP 파일 내용을 회사 목록(dict 리스트)으로 바꿉니다."""

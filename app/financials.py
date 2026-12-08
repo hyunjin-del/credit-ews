@@ -22,6 +22,11 @@ ACCOUNT_MAP: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]]
     "current_assets": (("BS",), ("ifrs-full_CurrentAssets",), ("유동자산",)),
     "current_liabilities": (("BS",), ("ifrs-full_CurrentLiabilities",), ("유동부채",)),
     "issued_capital": (("BS",), ("ifrs-full_IssuedCapital",), ("자본금",)),
+    "retained_earnings": (
+        ("BS",),
+        ("ifrs-full_RetainedEarnings",),
+        ("이익잉여금", "이익잉여금(결손금)", "결손금", "미처리결손금"),
+    ),
     "operating_cash_flow": (
         ("CF",),
         ("ifrs-full_CashFlowsFromUsedInOperatingActivities",),

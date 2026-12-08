@@ -26,6 +26,15 @@ def test_demo_company_page_shows_ratios_and_filings(demo_app):
     assert html.count("<svg") >= 4  # 차트 4개
 
 
+def test_demo_company_page_shows_grade_and_alerts(demo_app):
+    html = demo_app.test_client().get("/company/99000002").get_data(as_text=True)
+    assert "위험 등급" in html and "grade-4" in html
+    assert "조기경보 점검 결과" in html
+    assert "계속기업" in html  # R6 경보 내용
+    healthy = demo_app.test_client().get("/company/99000001").get_data(as_text=True)
+    assert "grade-1" in healthy and "울린 경보가 없습니다" in healthy
+
+
 def test_demo_stressed_company_numbers(demo_app):
     service = demo_app.extensions["service"]
     analysis = service.financial_analysis("99000002")

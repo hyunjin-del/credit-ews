@@ -13,7 +13,9 @@ def create_app(overrides: dict | None = None) -> Flask:
         app.config.update(overrides)
 
     db = Database(app.config["DATABASE_PATH"])
-    app.extensions["service"] = CompanyService(app.config, db, client=app.config.get("DART_CLIENT"))
+    app.extensions["service"] = CompanyService(
+        app.config, db, client=app.config.get("DART_CLIENT"), nts=app.config.get("NTS_CLIENT")
+    )
 
     from .routes import bp
     app.register_blueprint(bp)

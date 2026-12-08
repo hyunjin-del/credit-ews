@@ -9,17 +9,21 @@ from datetime import date, timedelta
 from . import demo_data
 from .dart_client import DartClient, DartError, NoDataError, viewer_url
 from .db import Database
+from .early_warning import evaluate_rules, risk_grade
 from .financials import YearFinancials, build_analysis, standardize
+from .nts_client import NtsClient, NtsError
 
 CORP_CLASS_LABELS = {"Y": "유가증권시장", "K": "코스닥", "N": "코넥스", "E": "기타(비상장 등)"}
 
 
 class CompanyService:
-    def __init__(self, config: dict, db: Database, client: DartClient | None = None):
+    def __init__(self, config: dict, db: Database, client: DartClient | None = None, nts: NtsClient | None = None):
         self.config = config
         self.db = db
         self.demo = config["DEMO_MODE"]
         self.client = client if client is not None else (None if self.demo else DartClient(config["DART_API_KEY"]))
+        nts_key = config.get("NTS_API_KEY", "")
+        self.nts = nts if nts is not None else (NtsClient(nts_key) if nts_key and not self.demo else None)
 
     # ---------- 회사 고유번호 목록 ----------
     def ensure_corp_codes(self) -> None:
@@ -67,6 +71,7 @@ class CompanyService:
                 begin = (today - timedelta(days=365)).strftime("%Y%m%d")
                 rows = self.client.list_filings(corp_code, begin, today.strftime("%Y%m%d"))
                 self.db.cache_set(key, rows)
+        rows = sorted(rows, key=lambda r: (r["rcept_dt"], r["rcept_no"]), reverse=True)  # 최신순
         return [
             {
                 "date": f"{r['rcept_dt'][:4]}-{r['rcept_dt'][4:6]}-{r['rcept_dt'][6:8]}",
@@ -119,22 +124,67 @@ class CompanyService:
         analysis = build_analysis(found)
         return analysis[-wanted:]  # 비교용으로 가져온 가장 오래된 해는 표에서 뺍니다
 
+    # ---------- 감사의견 (사업보고서 기준) ----------
+    def audit_opinion(self, corp_code: str, year: int | None) -> list[dict] | None:
+        if self.demo:
+            return demo_data.AUDIT.get(corp_code)
+        if year is None:
+            return None
+        key = f"audit:{corp_code}:{year}"
+        rows = self.db.cache_get(key, self.config["CACHE_TTL_AUDIT"])
+        if rows is None:
+            try:
+                rows = self.client.get_audit_opinion(corp_code, year)
+            except NoDataError:
+                rows = []
+            self.db.cache_set(key, rows)
+        return rows or None
+
+    # ---------- 사업자 상태 (국세청, 선택) ----------
+    def business_status(self, bizr_no: str | None) -> tuple[dict | None, str]:
+        """(상태, 확인하지 못한 이유)를 돌려줍니다."""
+        if self.demo:
+            return demo_data.BUSINESS_STATUS.get(bizr_no or ""), "데모 데이터 없음"
+        if self.nts is None:
+            return None, "국세청 API 키 없음(.env의 NTS_API_KEY)"
+        if not bizr_no:
+            return None, "사업자등록번호 정보 없음"
+        key = f"nts:{bizr_no}"
+        status = self.db.cache_get(key, self.config["CACHE_TTL_BUSINESS"])
+        if status is None:
+            try:
+                status = self.nts.business_status(bizr_no)
+            except NtsError as exc:
+                return None, str(exc)
+            self.db.cache_set(key, status)
+        return status, ""
+
     # ---------- 상세 화면용 묶음 ----------
-    def company_overview(self, corp_code: str) -> dict:
+    def company_overview(self, corp_code: str, today: date | None = None) -> dict:
+        today = today or date.today()
         info = self.company(corp_code)
         errors = []
         try:
-            filings = self.filings(corp_code)
+            filings = self.filings(corp_code, today)
         except DartError as exc:
             filings, errors = [], errors + [f"공시 목록: {exc}"]
         try:
-            analysis = self.financial_analysis(corp_code)
+            analysis = self.financial_analysis(corp_code, today)
         except DartError as exc:
             analysis, errors = [], errors + [f"재무제표: {exc}"]
+        try:
+            audit_rows = self.audit_opinion(corp_code, analysis[-1]["year"] if analysis else None)
+        except DartError as exc:
+            audit_rows, errors = None, errors + [f"감사의견: {exc}"]
+        biz_status, biz_reason = self.business_status(info.get("bizr_no"))
+
+        rules = evaluate_rules(analysis, filings, audit_rows, info, biz_status, today, biz_reason)
         return {
             "info": info,
             "market": CORP_CLASS_LABELS.get(info.get("corp_cls", ""), "—"),
             "filings": filings,
             "analysis": analysis,
+            "rules": rules,
+            "grade": risk_grade(rules, analysis),
             "errors": errors,
         }

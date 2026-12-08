@@ -115,7 +115,50 @@ a:hover { text-decoration: underline; }
 .table .help { color: var(--muted); font-size: 13px; }
 .notes { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .next-phase { border-style: dashed; background: transparent; }
+.small { font-size: 13px; }
+.tiny { font-size: 12px; line-height: 1.5; }
 
+/* 위험 등급과 조기경보 */
+:root { --g1: #1e8e3e; --g2: #c99a06; --g3: #e67e22; --g4: #c0392b; }
+.risk { display: grid; grid-template-columns: 360px 1fr; gap: 16px; margin-bottom: 18px; align-items: start; }
+.risk .card { margin-bottom: 0; }
+.grade-card { border-top: 4px solid var(--line); }
+.grade-1 { border-top-color: var(--g1); } .grade-2 { border-top-color: var(--g2); }
+.grade-3 { border-top-color: var(--g3); } .grade-4 { border-top-color: var(--g4); }
+.grade-top { display: flex; justify-content: space-between; align-items: baseline; }
+.gauge { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 12px 0 4px; }
+.gauge .seg { height: 10px; border-radius: 3px; background: #e9ebef; }
+.grade-1 .seg.on { background: var(--g1); } .grade-2 .seg.on { background: var(--g2); }
+.grade-3 .seg.on { background: var(--g3); } .grade-4 .seg.on { background: var(--g4); }
+.gauge-labels { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 11px; color: var(--muted); text-align: center; }
+.grade-name { font-size: 30px; font-weight: 800; margin: 10px 0 6px; }
+.grade-1 .grade-name { color: var(--g1); } .grade-2 .grade-name { color: var(--g2); }
+.grade-3 .grade-name { color: var(--g3); } .grade-4 .grade-name { color: var(--g4); }
+.reasons-title { font-size: 13px; font-weight: 600; margin-top: 4px; }
+.reasons { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; }
+.reasons li { margin-bottom: 4px; }
+.z-line { margin: 8px 0 4px; }
+.tag-warn { background: #fdecea; color: var(--g4); vertical-align: middle; font-size: 12px; }
+
+.alerts { list-style: none; margin: 0; padding: 0; }
+.alerts li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.alerts li:last-child { border-bottom: 0; }
+.alert-title { font-weight: 600; }
+.alert-detail { font-size: 14px; }
+.evidence { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.badge {
+  display: inline-block; min-width: 44px; text-align: center; font-size: 12px; font-weight: 700;
+  padding: 3px 8px; border-radius: 6px; height: fit-content; white-space: nowrap;
+}
+.badge-warn { background: #fdecea; color: var(--g4); }
+.badge-caution { background: #fff3e0; color: #b9640c; }
+.badge-ok { background: #e8f5ec; color: var(--g1); }
+.badge-unknown { background: #eef0f3; color: var(--muted); }
+.rules-table td, .rules-table th { vertical-align: top; }
+
+@media (max-width: 900px) {
+  .risk { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .charts { grid-template-columns: 1fr; }

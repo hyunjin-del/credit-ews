@@ -54,6 +54,22 @@ class FakeDartClient:
             return make_rows(1_000 * 10**8, 80 * 10**8, 600 * 10**8, 900 * 10**8)
         raise NoDataError("013")
 
+    def get_audit_opinion(self, corp_code, year, report="annual"):
+        self.calls.append(("audit", year))
+        return [
+            {"bsns_year": "제57기(당기)", "adtor": "테스트회계법인", "adt_opinion": "적정", "emphs_matter": "-"},
+            {"bsns_year": "제56기(전기)", "adtor": "테스트회계법인", "adt_opinion": "적정", "emphs_matter": "-"},
+        ]
+
+
+class FakeNtsClient:
+    def __init__(self, code="01"):
+        self.code = code
+
+    def business_status(self, bizr_no):
+        labels = {"01": "계속사업자", "02": "휴업자", "03": "폐업자"}
+        return {"code": self.code, "label": labels[self.code], "end_date": "20261130" if self.code == "03" else ""}
+
 
 @pytest.fixture
 def demo_app(tmp_path):

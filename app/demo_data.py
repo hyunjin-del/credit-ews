@@ -27,6 +27,7 @@ _RAW = {
         "short_borrowings": [300, 280, 260, 240],
         "long_borrowings": [400, 380, 350, 320],
         "operating_cash_flow": [420, 470, 510, 560],
+        "retained_earnings": [1800, 2100, 2450, 2850],
     },
     "99000002": {  # 재무가 나빠지고 있는 회사
         "revenue": [3800, 3400, 2700, 2150],
@@ -42,6 +43,7 @@ _RAW = {
         "short_borrowings": [1400, 1700, 1950, 2200],
         "long_borrowings": [1100, 1200, 1250, 1300],
         "operating_cash_flow": [120, -60, -180, -240],
+        "retained_earnings": [600, 520, 260, -130],
     },
     "99000003": {  # 보통 수준의 회사
         "revenue": [1500, 1580, 1620, 1700],
@@ -57,6 +59,7 @@ _RAW = {
         "short_borrowings": [380, 400, 430, 440],
         "long_borrowings": [250, 260, 270, 270],
         "operating_cash_flow": [90, 60, 55, 80],
+        "retained_earnings": [300, 330, 355, 385],
     },
 }
 
@@ -75,6 +78,7 @@ _ROW_SPEC = [
     ("short_borrowings", "BS", "ifrs-full_ShortTermBorrowings", "단기차입금"),
     ("long_borrowings", "BS", "ifrs-full_LongtermBorrowings", "장기차입금"),
     ("operating_cash_flow", "CF", "ifrs-full_CashFlowsFromUsedInOperatingActivities", "영업활동현금흐름"),
+    ("retained_earnings", "BS", "ifrs-full_RetainedEarnings", "이익잉여금(결손금)"),
 ]
 
 
@@ -141,6 +145,9 @@ FILINGS = {
         _filing(300, "현금ㆍ현물배당결정", 5),
     ],
     "99000002": [
+        _filing(18, f"분기보고서 ({_THIS_YEAR}.09)", 18),
+        _filing(112, f"반기보고서 ({_THIS_YEAR}.06)", 19),
+        _filing(205, f"분기보고서 ({_THIS_YEAR}.03)", 20),
         _filing(12, "주요사항보고서(유상증자결정)", 11),
         _filing(35, "전환사채권발행결정", 12),
         _filing(60, "최대주주변경", 13),
@@ -150,6 +157,30 @@ FILINGS = {
         _filing(255, "감사보고서제출 (감사인 교체)", 17),
     ],
     "99000003": [
+        _filing(75, "소송등의제기ㆍ신청", 22),
         _filing(240, f"감사보고서 ({_LAST}.12)", 21),
     ],
+}
+
+# 감사의견 (DART accnutAdtorNmNdAdtOpinion 응답과 같은 모양)
+AUDIT = {
+    "99000001": [
+        {"bsns_year": "제31기(당기)", "adtor": "가상회계법인", "adt_opinion": "적정", "emphs_matter": "해당사항 없음"},
+        {"bsns_year": "제30기(전기)", "adtor": "가상회계법인", "adt_opinion": "적정", "emphs_matter": "해당사항 없음"},
+    ],
+    "99000002": [
+        {"bsns_year": "제23기(당기)", "adtor": "새가상회계법인", "adt_opinion": "적정",
+         "emphs_matter": "계속기업 관련 중요한 불확실성"},
+        {"bsns_year": "제22기(전기)", "adtor": "가상회계법인", "adt_opinion": "적정", "emphs_matter": "해당사항 없음"},
+    ],
+    "99000003": [
+        {"bsns_year": "제16기(당기)", "adtor": "다른가상회계법인", "adt_opinion": "적정", "emphs_matter": "해당사항 없음"},
+    ],
+}
+
+# 국세청 사업자 상태 (사업자등록번호 → 상태)
+BUSINESS_STATUS = {
+    "0000000001": {"code": "01", "label": "계속사업자", "end_date": ""},
+    "0000000002": {"code": "01", "label": "계속사업자", "end_date": ""},
+    "0000000003": {"code": "01", "label": "계속사업자", "end_date": ""},
 }

@@ -23,6 +23,57 @@
 
 {% for e in data.errors %}<div class="alert">{{ e }}</div>{% endfor %}
 
+{% set grade = data.grade %}
+{% set alerts = data.rules|selectattr('status', 'in', ['경고', '주의'])|list %}
+<section class="risk">
+  <div class="card grade-card grade-{{ grade.level }}">
+    <div class="grade-top">
+      <span class="muted">위험 등급</span>
+      <span class="muted small">점수 {{ grade.score }}점 · 4단계 중 {{ grade.level }}단계</span>
+    </div>
+    <div class="gauge" aria-hidden="true">
+      {% for i in range(1, 5) %}<span class="seg {% if i <= grade.level %}on{% endif %}"></span>{% endfor %}
+    </div>
+    <div class="gauge-labels"><span>정상</span><span>관심</span><span>주의</span><span>위험</span></div>
+    <div class="grade-name">{{ grade.label }}{% if grade.immediate %} <span class="tag tag-warn">즉시 위험</span>{% endif %}</div>
+    {% if grade.reasons %}
+    <div class="reasons-title">주요 근거</div>
+    <ol class="reasons">{% for r in grade.reasons %}<li>{{ r }}</li>{% endfor %}</ol>
+    {% else %}
+    <p class="muted small">점수가 붙은 위험 신호가 없습니다.</p>
+    {% endif %}
+    <p class="muted small z-line">Altman Z''-Score {{ '%.2f'|format(grade.z_score) if grade.z_score is not none else '—' }} ({{ grade.z_zone }})
+      · 규칙 {{ grade.checked }}/{{ grade.total_rules }}개 점검</p>
+    <p class="muted tiny">공개정보 기반 참고 지표이며 은행 신용위험평가 등급이 아닙니다.
+      점수: 경고 3·주의 1, Z'' 위험 구간 3·회색 구간 1, 한계기업 +3 → 0~1 정상, 2~3 관심, 4~6 주의, 7 이상 위험</p>
+  </div>
+
+  <div class="card alerts-card">
+    <h2 class="card-title">조기경보 <span class="count">경고 {{ alerts|selectattr('status', 'equalto', '경고')|list|length }}건 · 주의 {{ alerts|selectattr('status', 'equalto', '주의')|list|length }}건</span></h2>
+    {% if alerts %}
+    <ul class="alerts">
+      {% for r in alerts|sort(attribute='points', reverse=true) %}
+      <li>
+        <span class="badge {{ 'badge-warn' if r.status == '경고' else 'badge-caution' }}">{{ r.status }}</span>
+        <div>
+          <div class="alert-title">{{ r.title }} <span class="muted small">{{ r.category }}</span></div>
+          <div class="alert-detail">{{ r.detail }}</div>
+          {% if r.evidence %}
+          <div class="evidence">근거:
+            {% for e in r.evidence[:3] %}{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+            {% if r.evidence|length > 3 %} 외 {{ r.evidence|length - 3 }}건{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">울린 경보가 없습니다.</p>
+    {% endif %}
+  </div>
+</section>
+
 {% if analysis %}
 {% set last = analysis[-1] %}
 {% set prev = analysis[-2] if analysis|length > 1 else none %}
@@ -120,8 +171,26 @@
   {% endif %}
 </section>
 
+<section class="card">
+  <h2 class="card-title">조기경보 점검 결과 <span class="count">규칙 {{ data.rules|length }}개 · 기준값은 초기값이며 백테스트로 조정 예정</span></h2>
+  <table class="table rules-table">
+    <thead><tr><th style="width:68px">구분</th><th style="width:170px">항목</th><th style="width:84px">판정</th><th>이번 회사</th><th style="width:300px">기준</th></tr></thead>
+    <tbody>
+      {% for r in data.rules %}
+      <tr>
+        <td class="muted">{{ r.category }}</td>
+        <th scope="row">{{ r.title }}</th>
+        <td><span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span></td>
+        <td>{{ r.detail }}</td>
+        <td class="help">{{ r.criterion }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
 <section class="card next-phase">
   <h2 class="card-title">다음 단계에서 추가될 기능</h2>
-  <p class="muted">조기경보(F3), 위험 등급과 부도율(F10), AI 검토 메모(F4), 검증률(F11)이 이 자리에 들어갑니다.</p>
+  <p class="muted">AI 검토 메모(F4), 분석 모드 선택(F6), 검증률(F11)이 이 자리에 들어갑니다. 등급별 과거 부도율은 백테스트 후 표시합니다.</p>
 </section>
 {% endblock %}
