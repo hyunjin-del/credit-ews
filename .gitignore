@@ -1,0 +1,14 @@
+# 비밀 값(API 키)은 절대 올리지 않습니다
+.env
+
+# 내려받은 데이터와 DB
+data/*.sqlite3
+data/*.zip
+data/*.xml
+
+# Python 관련
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
