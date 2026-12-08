@@ -53,6 +53,19 @@ def test_live_search_downloads_corp_codes_once(live_app, fake_client):
     assert fake_client.calls.count("corp_codes") == 1  # 두 번째 검색은 DB에 저장된 목록 사용
 
 
+def test_switching_from_demo_to_live_replaces_demo_company_list(tmp_path, fake_client):
+    """데모 모드로 먼저 쓴 DB를 실제 모드에서 그대로 써도, 실제 회사 목록을 새로 받아 와야 합니다."""
+    from app import create_app
+    db_path = str(tmp_path / "shared.sqlite3")
+    demo = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": db_path})
+    assert "새벽건설(가상)" in demo.test_client().get("/?q=가상").get_data(as_text=True)
+
+    live = create_app({"DEMO_MODE": False, "DART_API_KEY": "k", "DATABASE_PATH": db_path, "DART_CLIENT": fake_client})
+    html = live.test_client().get("/?q=테스트").get_data(as_text=True)
+    assert "테스트전자" in html
+    assert fake_client.calls.count("corp_codes") == 1
+
+
 def test_live_company_page_uses_cfs_then_ofs_and_caches(live_app, fake_client):
     client = live_app.test_client()
     res = client.get("/company/00126380")

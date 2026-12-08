@@ -29,7 +29,9 @@ class CompanyService:
                 self.db.replace_corps(demo_data.CORPS)
             return
         updated = self.db.corps_updated_at()
-        if self.db.count_corps() == 0 or updated is None or time.time() - updated > self.config["CACHE_TTL_CORP_CODES"]:
+        has_demo_corps = self.db.get_corp(demo_data.CORPS[0]["corp_code"]) is not None  # 데모 목록이 남아 있으면 교체
+        if (self.db.count_corps() == 0 or updated is None or has_demo_corps
+                or time.time() - updated > self.config["CACHE_TTL_CORP_CODES"]):
             self.db.replace_corps(self.client.download_corp_codes())
 
     def search(self, query: str) -> list[dict]:

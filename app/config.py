@@ -13,8 +13,11 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 class Config:
     DART_API_KEY = os.getenv("DART_API_KEY", "").strip()
-    DATABASE_PATH = str(PROJECT_ROOT / os.getenv("DATABASE_PATH", "data/credit_ews.sqlite3"))
     DEMO_MODE = DART_API_KEY == ""
+    # 데모 모드와 실제 모드는 데이터베이스 파일을 따로 씁니다(가상 회사와 실제 회사가 섞이지 않게).
+    DATABASE_PATH = str(PROJECT_ROOT / (
+        "data/demo.sqlite3" if DEMO_MODE else os.getenv("DATABASE_PATH", "data/credit_ews.sqlite3")
+    ))
 
     # 캐시 유지 시간(초): 같은 데이터를 다시 요청하지 않도록 DB에 저장해 둔 값을 쓰는 기간
     CACHE_TTL_COMPANY = 7 * 24 * 3600      # 기업개황: 7일
