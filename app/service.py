@@ -125,20 +125,36 @@ class CompanyService:
         return analysis[-wanted:]  # 비교용으로 가져온 가장 오래된 해는 표에서 뺍니다
 
     # ---------- 감사의견 (사업보고서 기준) ----------
-    def audit_opinion(self, corp_code: str, year: int | None) -> list[dict] | None:
+    def audit_opinion(self, corp_code: str, year: int | None) -> tuple[list[dict] | None, str]:
+        """(감사의견 행 목록, 찾지 못한 이유)를 돌려줍니다.
+
+        최근 사업보고서 연도에 자료가 없으면 전년도를 한 번 더 찾습니다.
+        자료가 없다는 결과는 저장하지 않습니다(나중에 DART에 올라오면 바로 반영되도록).
+        """
         if self.demo:
-            return demo_data.AUDIT.get(corp_code)
+            rows = demo_data.AUDIT.get(corp_code)
+            return rows, "" if rows else "데모 데이터 없음"
         if year is None:
-            return None
-        key = f"audit:{corp_code}:{year}"
-        rows = self.db.cache_get(key, self.config["CACHE_TTL_AUDIT"])
-        if rows is None:
+            return None, "재무제표가 없어 사업보고서 연도를 알 수 없음"
+        reasons = []
+        for y in (year, year - 1):
+            key = f"audit:{corp_code}:{y}"
+            rows = self.db.cache_get(key, self.config["CACHE_TTL_AUDIT"])
+            if rows:
+                return rows, ""
             try:
-                rows = self.client.get_audit_opinion(corp_code, year)
+                rows = self.client.get_audit_opinion(corp_code, y)
             except NoDataError:
-                rows = []
-            self.db.cache_set(key, rows)
-        return rows or None
+                reasons.append(f"{y}년: DART 자료 없음(013)")
+                continue
+            except DartError as exc:
+                reasons.append(f"{y}년: {exc}")
+                continue
+            if rows:
+                self.db.cache_set(key, rows)
+                return rows, ""
+            reasons.append(f"{y}년: 응답은 왔지만 목록이 비어 있음")
+        return None, "감사의견을 찾지 못함 — " + "; ".join(reasons)
 
     # ---------- 사업자 상태 (국세청, 선택) ----------
     def business_status(self, bizr_no: str | None) -> tuple[dict | None, str]:
@@ -172,13 +188,10 @@ class CompanyService:
             analysis = self.financial_analysis(corp_code, today)
         except DartError as exc:
             analysis, errors = [], errors + [f"재무제표: {exc}"]
-        try:
-            audit_rows = self.audit_opinion(corp_code, analysis[-1]["year"] if analysis else None)
-        except DartError as exc:
-            audit_rows, errors = None, errors + [f"감사의견: {exc}"]
+        audit_rows, audit_reason = self.audit_opinion(corp_code, analysis[-1]["year"] if analysis else None)
         biz_status, biz_reason = self.business_status(info.get("bizr_no"))
 
-        rules = evaluate_rules(analysis, filings, audit_rows, info, biz_status, today, biz_reason)
+        rules = evaluate_rules(analysis, filings, audit_rows, info, biz_status, today, biz_reason, audit_reason)
         return {
             "info": info,
             "market": CORP_CLASS_LABELS.get(info.get("corp_cls", ""), "—"),

@@ -21,11 +21,18 @@
   </dl>
 </section>
 
+<nav class="pagenav" aria-label="이 페이지 바로가기">
+  <a href="#risk">위험 등급</a>
+  <a href="#rules">점검 결과</a>
+  <a href="#finance">재무</a>
+  <a href="#filings">공시 <span class="muted">{{ data.filings|length }}</span></a>
+</nav>
+
 {% for e in data.errors %}<div class="alert">{{ e }}</div>{% endfor %}
 
 {% set grade = data.grade %}
 {% set alerts = data.rules|selectattr('status', 'in', ['경고', '주의'])|list %}
-<section class="risk">
+<section class="risk" id="risk">
   <div class="card grade-card grade-{{ grade.level }}">
     <div class="grade-top">
       <span class="muted">위험 등급</span>
@@ -74,6 +81,25 @@
   </div>
 </section>
 
+<section class="card" id="rules">
+  <h2 class="card-title">조기경보 점검 결과 <span class="count">규칙 {{ data.rules|length }}개 · 기준값은 초기값이며 백테스트로 조정 예정</span></h2>
+  <table class="table rules-table">
+    <thead><tr><th style="width:68px">구분</th><th style="width:170px">항목</th><th style="width:84px">판정</th><th>이번 회사</th><th style="width:300px">기준</th></tr></thead>
+    <tbody>
+      {% for r in data.rules %}
+      <tr>
+        <td class="muted">{{ r.category }}</td>
+        <th scope="row">{{ r.title }}</th>
+        <td><span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span></td>
+        <td>{{ r.detail }}</td>
+        <td class="help">{{ r.criterion }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div id="finance" class="anchor"></div>
 {% if analysis %}
 {% set last = analysis[-1] %}
 {% set prev = analysis[-2] if analysis|length > 1 else none %}
@@ -151,43 +177,37 @@
 </section>
 {% endif %}
 
-<section class="card">
-  <h2 class="card-title">최근 12개월 공시 <span class="count">{{ data.filings|length }}건</span></h2>
+{% macro filing_rows(rows) %}
+  {% for f in rows %}
+  <tr>
+    <td>{{ f.date }}</td>
+    <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}
+      {% if f.rcept_no in flagged %}<span class="tag tag-flag">경보 관련</span>{% endif %}</td>
+    <td class="muted">{{ f.filer }}</td>
+  </tr>
+  {% endfor %}
+{% endmacro %}
+<section class="card" id="filings">
+  <h2 class="card-title">최근 12개월 공시 <span class="count">{{ data.filings|length }}건{% if flagged %} · 경보 관련 {{ flagged|length }}건{% endif %}</span></h2>
   {% if data.filings %}
-  <table class="table">
-    <thead><tr><th style="width:120px">접수일</th><th>보고서명</th><th style="width:180px">제출인</th></tr></thead>
-    <tbody>
-      {% for f in data.filings %}
-      <tr>
-        <td>{{ f.date }}</td>
-        <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</td>
-        <td class="muted">{{ f.filer }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
+  <table class="table filings-table"><colgroup><col style="width:120px"><col><col style="width:180px"></colgroup>
+    <thead><tr><th>접수일</th><th>보고서명</th><th>제출인</th></tr></thead>
+    <tbody>{{ filing_rows(data.filings[:10]) }}</tbody>
   </table>
+  {% if data.filings|length > 10 %}
+  <details class="more">
+    <summary>나머지 {{ data.filings|length - 10 }}건 더 보기</summary>
+    <table class="table filings-table"><colgroup><col style="width:120px"><col><col style="width:180px"></colgroup>
+      <tbody>{{ filing_rows(data.filings[10:]) }}</tbody>
+    </table>
+  </details>
+  {% endif %}
   {% else %}
   <p class="muted">최근 12개월 동안 공시가 없습니다.</p>
   {% endif %}
 </section>
 
-<section class="card">
-  <h2 class="card-title">조기경보 점검 결과 <span class="count">규칙 {{ data.rules|length }}개 · 기준값은 초기값이며 백테스트로 조정 예정</span></h2>
-  <table class="table rules-table">
-    <thead><tr><th style="width:68px">구분</th><th style="width:170px">항목</th><th style="width:84px">판정</th><th>이번 회사</th><th style="width:300px">기준</th></tr></thead>
-    <tbody>
-      {% for r in data.rules %}
-      <tr>
-        <td class="muted">{{ r.category }}</td>
-        <th scope="row">{{ r.title }}</th>
-        <td><span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span></td>
-        <td>{{ r.detail }}</td>
-        <td class="help">{{ r.criterion }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+
 
 <section class="card next-phase">
   <h2 class="card-title">다음 단계에서 추가될 기능</h2>

@@ -156,6 +156,28 @@ a:hover { text-decoration: underline; }
 .badge-unknown { background: #eef0f3; color: var(--muted); }
 .rules-table td, .rules-table th { vertical-align: top; }
 
+/* 페이지 바로가기 메뉴와 공시 목록 접기 */
+html { scroll-behavior: smooth; }
+#risk, #rules, #finance, #filings { scroll-margin-top: 64px; }
+.pagenav {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 6px;
+  margin: 0 0 16px; padding: 8px 0; background: var(--bg);
+}
+.pagenav a {
+  padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+  color: var(--ink); font-size: 14px;
+}
+.pagenav a:hover { background: var(--accent-soft); border-color: var(--accent); text-decoration: none; }
+.tag-flag { background: #fdecea; color: var(--g4); margin-left: 6px; font-size: 11px; }
+.filings-table { table-layout: fixed; }
+.more { margin-top: 4px; }
+.more summary {
+  cursor: pointer; padding: 10px; text-align: center; color: var(--accent); font-weight: 600;
+  border-bottom: 1px solid var(--line); list-style: none;
+}
+.more summary::-webkit-details-marker { display: none; }
+.more[open] summary { color: var(--muted); }
+
 @media (max-width: 900px) {
   .risk { grid-template-columns: 1fr; }
 }

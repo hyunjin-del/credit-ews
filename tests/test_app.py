@@ -99,3 +99,66 @@ def test_live_analysis_years(live_app):
     assert analysis[-1]["fs_div"] == "CFS"
     assert analysis[-1]["ratios"]["debt_ratio"] == 50.0  # 500 / 1000
     assert round(analysis[-1]["ratios"]["revenue_growth"], 1) == 20.0  # 1200 vs 1000
+
+
+# ---------- 감사의견을 못 찾을 때와 공시 목록 접기 ----------
+from app.dart_client import NoDataError  # noqa: E402
+from tests.conftest import FakeDartClient  # noqa: E402
+
+
+class AuditOnlyLastYearClient(FakeDartClient):
+    """최근 연도(2025)에는 감사의견이 없고 전년도(2024)에만 있는 경우."""
+
+    def get_audit_opinion(self, corp_code, year, report="annual"):
+        self.calls.append(("audit", year))
+        if year == 2025:
+            raise NoDataError("013")
+        return [{"bsns_year": "제56기(당기)", "adtor": "테스트회계법인", "adt_opinion": "적정"}]
+
+
+class NoAuditClient(FakeDartClient):
+    def get_audit_opinion(self, corp_code, year, report="annual"):
+        self.calls.append(("audit", year))
+        raise NoDataError("013")
+
+
+class ManyFilingsClient(FakeDartClient):
+    def list_filings(self, corp_code, begin, end):
+        rows = [{"rcept_dt": f"202611{d:02d}", "report_nm": f"기타공시{d}", "flr_nm": "테스트", "rcept_no": f"202611{d:02d}000001"}
+                for d in range(1, 15)]
+        rows.append({"rcept_dt": "20260105", "report_nm": "최대주주변경", "flr_nm": "테스트", "rcept_no": "20260105000009"})
+        return rows
+
+
+def _live(tmp_path, client):
+    from app import create_app
+    return create_app({"DEMO_MODE": False, "DART_API_KEY": "k", "DATABASE_PATH": str(tmp_path / "t.sqlite3"),
+                       "DART_CLIENT": client})
+
+
+def test_audit_falls_back_to_previous_year(tmp_path):
+    client = AuditOnlyLastYearClient()
+    data = _live(tmp_path, client).extensions["service"].company_overview("00126380", today=date(2026, 12, 8))
+    r6 = next(r for r in data["rules"] if r.rule_id == "R6")
+    assert r6.status == "정상" and "적정" in r6.detail
+    assert ("audit", 2025) in client.calls and ("audit", 2024) in client.calls
+
+
+def test_audit_missing_shows_reason_and_is_not_cached(tmp_path):
+    client = NoAuditClient()
+    app = _live(tmp_path, client)
+    service = app.extensions["service"]
+    data = service.company_overview("00126380", today=date(2026, 12, 8))
+    r6 = next(r for r in data["rules"] if r.rule_id == "R6")
+    assert r6.status == "확인 불가" and "013" in r6.detail and "2025" in r6.detail
+    before = client.calls.count(("audit", 2025))
+    service.company_overview("00126380", today=date(2026, 12, 8))
+    assert client.calls.count(("audit", 2025)) == before + 1  # '없음'을 저장하지 않아 다시 물어봄
+
+
+def test_long_filing_list_is_collapsed_and_flagged(tmp_path):
+    html = _live(tmp_path, ManyFilingsClient()).test_client().get("/company/00126380").get_data(as_text=True)
+    assert "나머지 5건 더 보기" in html
+    assert "경보 관련" in html
+    assert 'href="#rules"' in html and 'id="rules"' in html
+    assert html.index('id="rules"') < html.index('id="finance"') < html.index('id="filings"')  # 점검 결과가 위쪽

@@ -67,9 +67,13 @@ def company(corp_code: str):
         for key, kind, ref, ref_label in chart_specs
     ] if analysis else []
 
+    # 경보의 근거가 된 공시(접수번호) — 공시 목록에 '경보 관련' 표시를 붙입니다
+    flagged = {e["rcept_no"] for r in data["rules"] for e in r.evidence if e.get("rcept_no")}
+
     return render_template(
         "company.html",
         data=data,
+        flagged=flagged,
         analysis=analysis,
         ratio_labels=RATIO_LABELS,
         item_labels=ITEM_LABELS,

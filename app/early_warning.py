@@ -54,7 +54,7 @@ def _matching(filings: list[dict], keywords: tuple[str, ...]) -> list[dict]:
 
 
 def _filing_evidence(rows: list[dict]) -> list[dict]:
-    return [{"label": f"{f['date']} {f['title']}", "url": f.get("url")} for f in rows]
+    return [{"label": f"{f['date']} {f['title']}", "url": f.get("url"), "rcept_no": f.get("rcept_no")} for f in rows]
 
 
 # ---------------------------------------------------------------- 재무 규칙
@@ -160,12 +160,12 @@ def _normalize_auditor(name: str) -> str:
     return name.replace("회계법인", "").replace("(주)", "").replace(" ", "").strip()
 
 
-def rule_audit_opinion(audit_rows: list[dict] | None) -> RuleResult:
+def rule_audit_opinion(audit_rows: list[dict] | None, reason_if_none: str = "사업보고서 감사의견 정보 없음") -> RuleResult:
     """감사의견이 적정이 아니거나 계속기업 불확실성이 적혀 있으면 경고, 감사인이 바뀌었으면 주의."""
     r = RuleResult("R6", "공시", "감사의견·계속기업·감사인 교체",
                    "주의: 감사인 교체 · 경고: 한정·부적정·의견거절 또는 계속기업 불확실성 언급")
     if not audit_rows:
-        r.status, r.detail = UNKNOWN, "사업보고서 감사의견 정보 없음"
+        r.status, r.detail = UNKNOWN, reason_if_none
         return r
 
     # 당기 행을 찾습니다(없으면 첫 행). 항목 이름이 바뀌어도 동작하도록 값 전체에서 찾습니다.
@@ -296,14 +296,15 @@ def rule_business_status(status: dict | None, reason_if_none: str = "국세청 A
 
 
 def evaluate_rules(analysis, filings, audit_rows, info, business_status, today: date,
-                   business_reason: str = "국세청 API 키 없음") -> list[RuleResult]:
+                   business_reason: str = "국세청 API 키 없음",
+                   audit_reason: str = "사업보고서 감사의견 정보 없음") -> list[RuleResult]:
     return [
         rule_capital_impairment(analysis),
         rule_interest_coverage(analysis),
         rule_debt_ratio(analysis),
         rule_operating_cash_flow(analysis),
         rule_revenue_drop(analysis),
-        rule_audit_opinion(audit_rows),
+        rule_audit_opinion(audit_rows, audit_reason),
         rule_largest_shareholder_change(filings),
         rule_frequent_funding(filings),
         rule_distress_events(filings),
