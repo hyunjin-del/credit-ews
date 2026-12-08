@@ -1,0 +1,79 @@
+"""화면이 제대로 뜨는지 확인하는 테스트입니다(데모 모드 + 가짜 DART 모드)."""
+from datetime import date
+
+
+# ---------- 데모 모드 ----------
+def test_demo_home_shows_banner(demo_app):
+    res = demo_app.test_client().get("/")
+    html = res.get_data(as_text=True)
+    assert res.status_code == 200
+    assert "데모 모드" in html
+
+
+def test_demo_search_finds_virtual_companies(demo_app):
+    html = demo_app.test_client().get("/?q=가상").get_data(as_text=True)
+    assert "한빛정밀(가상)" in html and "새벽건설(가상)" in html and "푸른식품(가상)" in html
+
+
+def test_demo_company_page_shows_ratios_and_filings(demo_app):
+    res = demo_app.test_client().get("/company/99000002")
+    html = res.get_data(as_text=True)
+    assert res.status_code == 200
+    assert "새벽건설(가상)" in html
+    assert "이자보상배율" in html and "부채비율" in html
+    assert "전환사채권발행결정" in html
+    assert str(date.today().year - 1) in html  # 최근 연도가 표에 있음
+    assert html.count("<svg") >= 4  # 차트 4개
+
+
+def test_demo_stressed_company_numbers(demo_app):
+    service = demo_app.extensions["service"]
+    analysis = service.financial_analysis("99000002")
+    assert len(analysis) == 3
+    latest = analysis[-1]["ratios"]
+    assert latest["interest_coverage"] < 0          # 영업손실
+    assert latest["debt_ratio"] > 400               # 5150 / 750
+    assert latest["operating_cash_flow"] < 0
+    assert latest["revenue_growth"] < 0
+
+
+def test_unknown_company_returns_404(demo_app):
+    assert demo_app.test_client().get("/company/12345678").status_code == 404
+
+
+def test_invalid_code_returns_400(demo_app):
+    assert demo_app.test_client().get("/company/abc").status_code == 400
+
+
+# ---------- 가짜 DART를 쓰는 실제 모드 ----------
+def test_live_search_downloads_corp_codes_once(live_app, fake_client):
+    client = live_app.test_client()
+    assert "테스트전자" in client.get("/?q=테스트").get_data(as_text=True)
+    client.get("/?q=005930")
+    assert fake_client.calls.count("corp_codes") == 1  # 두 번째 검색은 DB에 저장된 목록 사용
+
+
+def test_live_company_page_uses_cfs_then_ofs_and_caches(live_app, fake_client):
+    client = live_app.test_client()
+    res = client.get("/company/00126380")
+    html = res.get_data(as_text=True)
+    assert res.status_code == 200
+    assert "테스트전자" in html
+    assert "dart.fss.or.kr/dsaf001/main.do?rcpNo=20261101000123" in html  # 공시 원문 링크
+
+    fs_calls_first = [c for c in fake_client.calls if isinstance(c, tuple) and c[0] == "fs"]
+    assert ("fs", 2025, "CFS") in fs_calls_first
+    assert ("fs", 2024, "OFS") in fs_calls_first  # 연결이 없으면 별도로 대체
+
+    client.get("/company/00126380")  # 두 번째 방문
+    fs_calls_after = [c for c in fake_client.calls if isinstance(c, tuple) and c[0] == "fs"]
+    assert len(fs_calls_after) == len(fs_calls_first)  # 캐시 덕분에 DART를 다시 부르지 않음
+
+
+def test_live_analysis_years(live_app):
+    service = live_app.extensions["service"]
+    analysis = service.financial_analysis("00126380", today=date(2026, 12, 8))
+    assert [a["year"] for a in analysis] == [2023, 2024, 2025]
+    assert analysis[-1]["fs_div"] == "CFS"
+    assert analysis[-1]["ratios"]["debt_ratio"] == 50.0  # 500 / 1000
+    assert round(analysis[-1]["ratios"]["revenue_growth"], 1) == 20.0  # 1200 vs 1000

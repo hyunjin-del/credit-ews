@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}기업 여신 조기경보 대시보드{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('main.index') }}">
+      <span class="brand-mark">EWS</span>
+      <span>기업 여신 조기경보 대시보드</span>
+    </a>
+    <form class="topsearch" action="{{ url_for('main.index') }}" method="get">
+      <input type="search" name="q" placeholder="회사명 또는 종목코드" value="{{ query or '' }}" aria-label="회사 검색">
+    </form>
+  </header>
+
+  {% if demo_mode %}
+  <div class="demo-banner">
+    <strong>데모 모드</strong> — DART API 키가 없어 <b>가상 회사 샘플 데이터</b>로 실행 중입니다. 실제 회사 정보가 아닙니다.
+    키를 넣는 방법은 README를 참고하세요.
+  </div>
+  {% endif %}
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    공개정보(DART 전자공시) 기반 참고용 도구이며, 여신·투자 판단을 대신하지 않습니다.
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

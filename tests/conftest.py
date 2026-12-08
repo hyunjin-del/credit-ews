@@ -1,0 +1,77 @@
+"""테스트에서 같이 쓰는 준비물(fixture)입니다."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import create_app  # noqa: E402
+from app.dart_client import NoDataError  # noqa: E402
+
+
+def make_rows(revenue, op_income, liabilities, equity, extra=None):
+    """DART 재무제표 응답과 같은 모양의 테스트용 행을 만듭니다(단위: 원)."""
+    rows = [
+        {"sj_div": "IS", "account_id": "ifrs-full_Revenue", "account_nm": "매출액", "thstrm_amount": str(revenue)},
+        {"sj_div": "IS", "account_id": "dart_OperatingIncomeLoss", "account_nm": "영업이익", "thstrm_amount": str(op_income)},
+        {"sj_div": "BS", "account_id": "ifrs-full_Liabilities", "account_nm": "부채총계", "thstrm_amount": str(liabilities)},
+        {"sj_div": "BS", "account_id": "ifrs-full_Equity", "account_nm": "자본총계", "thstrm_amount": str(equity)},
+        {"sj_div": "BS", "account_id": "ifrs-full_Assets", "account_nm": "자산총계", "thstrm_amount": str(liabilities + equity)},
+    ]
+    return rows + (extra or [])
+
+
+class FakeDartClient:
+    """실제 DART 대신 정해진 값을 돌려주는 가짜 클라이언트. 호출 횟수도 셉니다."""
+
+    def __init__(self):
+        self.calls = []
+
+    def download_corp_codes(self):
+        self.calls.append("corp_codes")
+        return [
+            {"corp_code": "00126380", "corp_name": "테스트전자", "stock_code": "005930", "modify_date": "20260101"},
+            {"corp_code": "00000002", "corp_name": "테스트전자서비스", "stock_code": None, "modify_date": "20260101"},
+        ]
+
+    def get_company(self, corp_code):
+        self.calls.append(("company", corp_code))
+        if corp_code != "00126380":
+            raise NoDataError("013")
+        return {"corp_code": corp_code, "corp_name": "테스트전자", "corp_cls": "Y", "stock_code": "005930",
+                "ceo_nm": "홍길동", "acc_mt": "12", "bizr_no": "1234567890", "est_dt": "19690113", "induty_code": "264"}
+
+    def list_filings(self, corp_code, begin, end):
+        self.calls.append(("filings", corp_code))
+        return [{"rcept_dt": "20261101", "report_nm": "분기보고서 (2026.09)", "flr_nm": "테스트전자", "rcept_no": "20261101000123"}]
+
+    def get_financial_statements(self, corp_code, year, report="annual", fs_div="CFS"):
+        self.calls.append(("fs", year, fs_div))
+        if fs_div == "CFS" and year == 2025:
+            return make_rows(1_200 * 10**8, 120 * 10**8, 500 * 10**8, 1_000 * 10**8)
+        if fs_div == "OFS" and year in (2024, 2023, 2022):
+            return make_rows(1_000 * 10**8, 80 * 10**8, 600 * 10**8, 900 * 10**8)
+        raise NoDataError("013")
+
+
+@pytest.fixture
+def demo_app(tmp_path):
+    app = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": str(tmp_path / "demo.sqlite3")})
+    app.config["TESTING"] = True
+    return app
+
+
+@pytest.fixture
+def fake_client():
+    return FakeDartClient()
+
+
+@pytest.fixture
+def live_app(tmp_path, fake_client):
+    app = create_app({
+        "DEMO_MODE": False, "DART_API_KEY": "test-key",
+        "DATABASE_PATH": str(tmp_path / "live.sqlite3"), "DART_CLIENT": fake_client,
+    })
+    app.config["TESTING"] = True
+    return app

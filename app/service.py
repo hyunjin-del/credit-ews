@@ -1,0 +1,138 @@
+"""화면에 필요한 데이터를 준비하는 파일입니다.
+
+순서: DB 캐시 확인 → 없으면 DART에 요청 → 받은 값을 캐시에 저장 → 계산해서 화면으로 넘김.
+데모 모드(API 키 없음)에서는 DART 대신 demo_data.py의 가상 회사 데이터를 씁니다.
+"""
+import time
+from datetime import date, timedelta
+
+from . import demo_data
+from .dart_client import DartClient, DartError, NoDataError, viewer_url
+from .db import Database
+from .financials import YearFinancials, build_analysis, standardize
+
+CORP_CLASS_LABELS = {"Y": "유가증권시장", "K": "코스닥", "N": "코넥스", "E": "기타(비상장 등)"}
+
+
+class CompanyService:
+    def __init__(self, config: dict, db: Database, client: DartClient | None = None):
+        self.config = config
+        self.db = db
+        self.demo = config["DEMO_MODE"]
+        self.client = client if client is not None else (None if self.demo else DartClient(config["DART_API_KEY"]))
+
+    # ---------- 회사 고유번호 목록 ----------
+    def ensure_corp_codes(self) -> None:
+        """검색에 쓰는 회사 목록이 없거나 오래됐으면 DART에서 다시 받아 옵니다."""
+        if self.demo:
+            if self.db.count_corps() == 0:
+                self.db.replace_corps(demo_data.CORPS)
+            return
+        updated = self.db.corps_updated_at()
+        if self.db.count_corps() == 0 or updated is None or time.time() - updated > self.config["CACHE_TTL_CORP_CODES"]:
+            self.db.replace_corps(self.client.download_corp_codes())
+
+    def search(self, query: str) -> list[dict]:
+        if not query.strip():
+            return []
+        self.ensure_corp_codes()
+        return self.db.search_corps(query)
+
+    # ---------- 기업개황 ----------
+    def company(self, corp_code: str) -> dict:
+        if self.demo:
+            info = demo_data.COMPANIES.get(corp_code)
+            if info is None:
+                raise NoDataError("013")
+            return dict(info)
+        key = f"company:{corp_code}"
+        cached = self.db.cache_get(key, self.config["CACHE_TTL_COMPANY"])
+        if cached is not None:
+            return cached
+        info = self.client.get_company(corp_code)
+        self.db.cache_set(key, info)
+        return info
+
+    # ---------- 공시 목록 (최근 12개월) ----------
+    def filings(self, corp_code: str, today: date | None = None) -> list[dict]:
+        today = today or date.today()
+        if self.demo:
+            rows = demo_data.FILINGS.get(corp_code, [])
+        else:
+            key = f"filings:{corp_code}:{today.isoformat()}"
+            rows = self.db.cache_get(key, self.config["CACHE_TTL_FILINGS"])
+            if rows is None:
+                begin = (today - timedelta(days=365)).strftime("%Y%m%d")
+                rows = self.client.list_filings(corp_code, begin, today.strftime("%Y%m%d"))
+                self.db.cache_set(key, rows)
+        return [
+            {
+                "date": f"{r['rcept_dt'][:4]}-{r['rcept_dt'][4:6]}-{r['rcept_dt'][6:8]}",
+                "title": r["report_nm"].strip(),
+                "filer": r.get("flr_nm", ""),
+                "url": viewer_url(r["rcept_no"]) if not self.demo else None,
+                "rcept_no": r["rcept_no"],
+            }
+            for r in rows
+        ]
+
+    # ---------- 재무제표 (최근 3개년) ----------
+    def _year_statements(self, corp_code: str, year: int) -> YearFinancials | None:
+        """한 해의 사업보고서 재무제표. 연결(CFS)을 먼저 찾고 없으면 별도(OFS)를 씁니다."""
+        if self.demo:
+            data = demo_data.FINANCIALS.get(corp_code, {}).get(year)
+            return standardize(data, year, "CFS") if data else None
+
+        for fs_div in ("CFS", "OFS"):
+            key = f"fs:{corp_code}:{year}:annual:{fs_div}"
+            rows = self.db.cache_get(key, self.config["CACHE_TTL_FINANCIALS"])
+            if rows is None:
+                try:
+                    rows = self.client.get_financial_statements(corp_code, year, "annual", fs_div)
+                except NoDataError:
+                    rows = []
+                self.db.cache_set(key, rows)  # "없음"도 저장해서 같은 요청을 반복하지 않음
+            if rows:
+                return standardize(rows, year, fs_div)
+        return None
+
+    def financial_analysis(self, corp_code: str, today: date | None = None) -> list[dict]:
+        """가장 최근 사업보고서 연도부터 거꾸로 찾아 최대 3개년을 분석합니다.
+
+        사업보고서는 결산 후 90일 안에 나오므로, 올해 초에는 작년 보고서가 아직 없을 수 있습니다.
+        그래서 작년부터 시작해 데이터가 있는 해를 찾습니다.
+        """
+        today = today or date.today()
+        wanted = self.config["FINANCIAL_YEARS"]
+        found: list[YearFinancials] = []
+        year = today.year - 1
+        # 비교용(매출 증가율)으로 한 해 더 가져옵니다.
+        while len(found) < wanted + 1 and year >= today.year - 1 - (wanted + 2):
+            yf = self._year_statements(corp_code, year)
+            if yf is not None:
+                found.append(yf)
+            elif not found and year < today.year - 2:
+                break  # 최근 2년 모두 없으면 재무제표를 내지 않는 회사로 봅니다
+            year -= 1
+        analysis = build_analysis(found)
+        return analysis[-wanted:]  # 비교용으로 가져온 가장 오래된 해는 표에서 뺍니다
+
+    # ---------- 상세 화면용 묶음 ----------
+    def company_overview(self, corp_code: str) -> dict:
+        info = self.company(corp_code)
+        errors = []
+        try:
+            filings = self.filings(corp_code)
+        except DartError as exc:
+            filings, errors = [], errors + [f"공시 목록: {exc}"]
+        try:
+            analysis = self.financial_analysis(corp_code)
+        except DartError as exc:
+            analysis, errors = [], errors + [f"재무제표: {exc}"]
+        return {
+            "info": info,
+            "market": CORP_CLASS_LABELS.get(info.get("corp_cls", ""), "—"),
+            "filings": filings,
+            "analysis": analysis,
+            "errors": errors,
+        }

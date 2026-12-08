@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>회사 이름 하나로 재무와 공시를 한눈에</h1>
+  <p class="muted">회사명, 6자리 종목코드, 8자리 DART 고유번호로 검색할 수 있습니다.</p>
+  <form class="bigsearch" action="{{ url_for('main.index') }}" method="get">
+    <input type="search" name="q" value="{{ query }}" placeholder="예: {% if demo_mode %}새벽건설{% else %}삼성전자, 005930{% endif %}" autofocus aria-label="회사 검색">
+    <button type="submit">검색</button>
+  </form>
+  {% if demo_mode and not query %}
+  <p class="hint">데모 모드에서는 <a href="?q=가상">가상 회사 3곳</a>을 검색할 수 있습니다.</p>
+  {% endif %}
+</section>
+
+{% if error %}
+<div class="alert">{{ error }}</div>
+{% endif %}
+
+{% if query and not error %}
+<section class="card">
+  <h2 class="card-title">"{{ query }}" 검색 결과 <span class="count">{{ results|length }}건</span></h2>
+  {% if results %}
+  <ul class="results">
+    {% for r in results %}
+    <li>
+      <a href="{{ url_for('main.company', corp_code=r.corp_code) }}">
+        <span class="name">{{ r.corp_name }}</span>
+        {% if r.stock_code %}<span class="tag tag-listed">상장 {{ r.stock_code }}</span>{% else %}<span class="tag">비상장</span>{% endif %}
+        <span class="code">고유번호 {{ r.corp_code }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">검색 결과가 없습니다. 회사명의 일부만 입력해 보세요.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

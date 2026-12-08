@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% set info = data.info %}
+{% block title %}{{ info.corp_name }} — 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+
+<section class="company-head">
+  <div>
+    <h1>{{ info.corp_name }}</h1>
+    <div class="tags">
+      <span class="tag {% if info.corp_cls in ['Y','K','N'] %}tag-listed{% endif %}">{{ data.market }}</span>
+      {% if info.stock_code %}<span class="tag">종목코드 {{ info.stock_code }}</span>{% endif %}
+      {% if analysis %}<span class="tag">{{ '연결' if analysis[-1].fs_div == 'CFS' else '별도' }}재무제표 기준</span>{% endif %}
+    </div>
+  </div>
+  <dl class="meta">
+    <div><dt>대표자</dt><dd>{{ info.ceo_nm or '—' }}</dd></div>
+    <div><dt>업종코드</dt><dd>{{ info.induty_code or '—' }}</dd></div>
+    <div><dt>결산월</dt><dd>{{ info.acc_mt ~ '월' if info.acc_mt else '—' }}</dd></div>
+    <div><dt>설립일</dt><dd>{% if info.est_dt %}{{ info.est_dt[:4] }}-{{ info.est_dt[4:6] }}-{{ info.est_dt[6:8] }}{% else %}—{% endif %}</dd></div>
+    <div><dt>사업자등록번호</dt><dd>{% if info.bizr_no %}{{ info.bizr_no[:3] }}-{{ info.bizr_no[3:5] }}-{{ info.bizr_no[5:] }}{% else %}—{% endif %}</dd></div>
+  </dl>
+</section>
+
+{% for e in data.errors %}<div class="alert">{{ e }}</div>{% endfor %}
+
+{% if analysis %}
+{% set last = analysis[-1] %}
+{% set prev = analysis[-2] if analysis|length > 1 else none %}
+<section class="kpis">
+  {% for key in ['debt_ratio', 'interest_coverage', 'operating_margin', 'operating_cash_flow'] %}
+  {% set label, unit = ratio_labels[key] %}
+  <div class="kpi">
+    <div class="kpi-label">{{ label }} <span class="muted">({{ last.year }})</span></div>
+    <div class="kpi-value {% if last.ratios[key] is not none and last.ratios[key] < 0 %}neg{% endif %}">{{ fmt(last.ratios[key], unit) }}</div>
+    {% if prev %}<div class="kpi-prev muted">전년 {{ fmt(prev.ratios[key], unit) }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2 class="card-title">재무비율 추이</h2>
+  <div class="charts">
+    {% for c in charts %}<div class="chart-box">{{ c }}</div>{% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="card-title">재무비율</h2>
+  <table class="table">
+    <thead><tr><th>비율</th>{% for a in analysis %}<th class="num">{{ a.year }}</th>{% endfor %}<th>무엇을 보나</th></tr></thead>
+    <tbody>
+      {% set help = {
+        'debt_ratio': '자기 돈 대비 빚. 높을수록 빚 부담이 큼',
+        'current_ratio': '1년 안에 갚을 빚을 1년 안에 현금화할 자산으로 감당하는지. 100% 미만이면 빠듯함',
+        'borrowing_dependency': '회사 재산 중 이자가 붙는 빚으로 마련한 비중',
+        'interest_coverage': '본업으로 번 돈으로 이자를 몇 번 낼 수 있나. 1배 미만이면 이자도 못 냄',
+        'operating_margin': '100원 팔아 본업으로 얼마 남기나',
+        'revenue_growth': '작년보다 얼마나 더 팔았나',
+        'operating_cash_flow': '본업으로 실제 들어온 현금. 음수면 현금이 빠져나감'
+      } %}
+      {% for key, (label, unit) in ratio_labels.items() %}
+      <tr>
+        <th scope="row">{{ label }}</th>
+        {% for a in analysis %}
+        <td class="num {% if a.ratios[key] is not none and a.ratios[key] < 0 %}neg{% endif %}">{{ fmt(a.ratios[key], unit) }}</td>
+        {% endfor %}
+        <td class="help">{{ help[key] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2 class="card-title">주요 재무 항목 <span class="count">단위: 억 원</span></h2>
+  <table class="table">
+    <thead><tr><th>항목</th>{% for a in analysis %}<th class="num">{{ a.year }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for key, label in item_labels.items() %}
+      <tr>
+        <th scope="row">{{ label }}</th>
+        {% for a in analysis %}
+        <td class="num {% if a['items'][key] is not none and a['items'][key] < 0 %}neg{% endif %}">{{ eok(a['items'][key]) }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% set all_notes = [] %}
+  {% for a in analysis %}{% for n in a.notes %}{% if n not in all_notes %}{% set _ = all_notes.append(n) %}{% endif %}{% endfor %}{% endfor %}
+  {% if all_notes %}
+  <ul class="notes">{% for n in all_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% else %}
+<section class="card">
+  <h2 class="card-title">재무 분석</h2>
+  <p class="muted">최근 사업보고서 재무제표를 찾지 못했습니다. 상장사나 사업보고서를 내는 회사만 지원합니다.
+  감사보고서만 내는 비상장사는 확장 단계(F7)에서 지원할 예정입니다.</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">최근 12개월 공시 <span class="count">{{ data.filings|length }}건</span></h2>
+  {% if data.filings %}
+  <table class="table">
+    <thead><tr><th style="width:120px">접수일</th><th>보고서명</th><th style="width:180px">제출인</th></tr></thead>
+    <tbody>
+      {% for f in data.filings %}
+      <tr>
+        <td>{{ f.date }}</td>
+        <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</td>
+        <td class="muted">{{ f.filer }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">최근 12개월 동안 공시가 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="card next-phase">
+  <h2 class="card-title">다음 단계에서 추가될 기능</h2>
+  <p class="muted">조기경보(F3), 위험 등급과 부도율(F10), AI 검토 메모(F4), 검증률(F11)이 이 자리에 들어갑니다.</p>
+</section>
+{% endblock %}
