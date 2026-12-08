@@ -3,7 +3,7 @@
 {% block content %}
 <section class="card login-card">
   <h1 class="login-title">로그인</h1>
-  <p class="muted">허용된 사람만 이용할 수 있는 사이트입니다. 받은 아이디와 비밀번호를 입력하세요.</p>
+  <p class="muted">승인된 사람만 이용할 수 있는 사이트입니다.</p>
 
   {% if no_accounts %}
   <div class="alert">아직 로그인 계정이 설정되지 않았습니다.
@@ -12,6 +12,7 @@
   {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
 
   <form method="post" action="{{ url_for('auth.login') }}" class="login-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ next_url }}">
     <label>아이디
       <input type="text" name="username" value="{{ username }}" autocomplete="username" required {% if not username %}autofocus{% endif %}>
@@ -21,5 +22,7 @@
     </label>
     <button type="submit">로그인</button>
   </form>
+  <p class="login-foot">처음이신가요? <a href="{{ url_for('auth.signup') }}">가입 신청하기</a>
+    <span class="muted">— 관리자가 승인하면 이용할 수 있습니다.</span></p>
 </section>
 {% endblock %}

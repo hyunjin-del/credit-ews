@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}회원 관리 · 기업 여신 조기경보 대시보드{% endblock %}
+
+{% macro action_button(user, action, label, style="", confirm=None) %}
+<form method="post" action="{{ url_for('auth.admin_action', username=user.username, action=action) }}" class="inline"
+      {% if confirm %}onsubmit="return confirm('{{ confirm }}')"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="btn {{ style }}">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro user_table(users, status) %}
+{% if users %}
+<table class="table admin-table">
+  <thead>
+    <tr><th>아이디</th><th>이름</th><th>소속</th><th>이용 목적</th>
+      <th>{% if status == 'pending' %}신청일{% else %}처리일{% endif %}</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td class="mono">{{ u.username }}</td>
+      <td>{{ u.name }}</td>
+      <td>{{ u.org or '-' }}</td>
+      <td class="purpose">{{ u.purpose }}</td>
+      <td class="nowrap">{% if status == 'pending' %}{{ u.created_at }}{% else %}{{ u.decided_at }}<br><span class="muted small">{{ u.decided_by }}</span>{% endif %}</td>
+      <td class="actions">
+        {% if status == 'pending' %}
+          {{ action_button(u, 'approve', '승인', 'btn-primary') }}
+          {{ action_button(u, 'reject', '거절', '', u.username ~ ' 님의 신청을 거절하고 정보를 삭제할까요?') }}
+        {% elif status == 'approved' %}
+          {{ action_button(u, 'suspend', '이용 중지', '', u.username ~ ' 님의 이용을 중지할까요?') }}
+        {% else %}
+          {{ action_button(u, 'restore', '다시 허용', 'btn-primary') }}
+          {{ action_button(u, 'delete', '삭제', 'btn-danger', u.username ~ ' 님의 계정을 완전히 삭제할까요? 되돌릴 수 없습니다.') }}
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">없습니다.</p>
+{% endif %}
+{% endmacro %}
+
+{% block content %}
+<h1 class="page-title">회원 관리</h1>
+<p class="muted">가입 신청을 승인하면 그 사람이 로그인할 수 있습니다. 관리자 계정은 Render 설정(SITE_USERS)에서 관리합니다.</p>
+
+{% if not persistent %}
+<div class="alert">회원 정보가 임시 저장소에 있어 서버가 다시 시작되면 지워집니다. Render 설정에 <code>DATABASE_URL</code>을 넣어 주세요.</div>
+{% endif %}
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+<section class="card">
+  <h2 class="card-title">{{ labels['pending'] }} <span class="count">{{ groups['pending']|length }}명</span></h2>
+  {{ user_table(groups['pending'], 'pending') }}
+</section>
+<section class="card">
+  <h2 class="card-title">{{ labels['approved'] }} <span class="count">{{ groups['approved']|length }}명</span></h2>
+  {{ user_table(groups['approved'], 'approved') }}
+</section>
+<section class="card">
+  <h2 class="card-title">{{ labels['suspended'] }} <span class="count">{{ groups['suspended']|length }}명</span></h2>
+  {{ user_table(groups['suspended'], 'suspended') }}
+</section>
+{% endblock %}

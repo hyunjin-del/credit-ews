@@ -2,4 +2,5 @@ flask>=3.0
 requests>=2.31
 python-dotenv>=1.0
 gunicorn>=22.0
+psycopg[binary]>=3.1   # 배포 사이트의 회원 DB(Postgres) 연결용
 pytest>=8.0

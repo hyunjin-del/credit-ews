@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}가입 신청 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<section class="card login-card signup-card">
+  <h1 class="login-title">가입 신청</h1>
+
+  {% if closed %}
+  <div class="alert">지금은 가입 신청을 받을 수 없습니다. 관리자에게 직접 계정을 요청해 주세요.</div>
+  <p class="login-foot"><a href="{{ url_for('auth.login') }}">← 로그인 화면으로</a></p>
+  {% else %}
+  <p class="muted">신청하면 관리자가 확인한 뒤 승인합니다. 승인되면 이 아이디와 비밀번호로 로그인할 수 있습니다.</p>
+
+  {% if errors %}
+  <div class="alert" role="alert">
+    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('auth.signup') }}" class="login-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>아이디 <span class="field-help">영어 소문자·숫자·밑줄(_) 4~20자</span>
+      <input type="text" name="username" value="{{ form.username or '' }}" autocomplete="username"
+             pattern="[a-z0-9_]{4,20}" maxlength="20" required autofocus>
+    </label>
+    <label>비밀번호 <span class="field-help">8자 이상</span>
+      <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+    </label>
+    <label>비밀번호 확인
+      <input type="password" name="password2" autocomplete="new-password" minlength="8" maxlength="128" required>
+    </label>
+    <label>이름
+      <input type="text" name="name" value="{{ form.name or '' }}" autocomplete="name" maxlength="30" required>
+    </label>
+    <label>소속 <span class="field-help">선택 · 예) ○○은행 여신심사부, ○○대학교</span>
+      <input type="text" name="org" value="{{ form.org or '' }}" autocomplete="organization" maxlength="50">
+    </label>
+    <label>이용 목적
+      <textarea name="purpose" rows="3" maxlength="200" required placeholder="예) 포트폴리오 검토, 기업 분석 공부">{{ form.purpose or '' }}</textarea>
+    </label>
+
+    <div class="privacy">
+      <b>개인정보 수집·이용 안내</b>
+      <ul>
+        <li>수집 항목: 아이디, 이름, 소속(선택), 이용 목적 — 비밀번호는 복원할 수 없는 형태(해시)로만 저장합니다.</li>
+        <li>이용 목적: 가입 승인 여부 판단과 계정 관리</li>
+        <li>보관 기간: 신청이 거절되면 즉시 삭제, 이용 중인 계정은 삭제를 요청하면 즉시 삭제</li>
+        <li>동의하지 않을 수 있으며, 동의하지 않으면 가입 신청을 할 수 없습니다.</li>
+      </ul>
+      <label class="check"><input type="checkbox" name="agree" value="yes" required> 위 내용을 확인했고 개인정보 수집·이용에 동의합니다.</label>
+    </div>
+
+    <button type="submit">가입 신청</button>
+  </form>
+  <p class="login-foot">이미 계정이 있나요? <a href="{{ url_for('auth.login') }}">로그인</a></p>
+  {% endif %}
+</section>
+{% endblock %}

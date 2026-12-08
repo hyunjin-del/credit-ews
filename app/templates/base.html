@@ -22,6 +22,10 @@
     {% endif %}
     {% if current_user %}
     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if is_admin %}
+      <a class="adminlink" href="{{ url_for('auth.admin_users') }}">회원 관리{% if pending_count %} <span class="pending-badge">{{ pending_count }}</span>{% endif %}</a>
+      {% endif %}
       <span>{{ current_user }} 님</span>
       <button type="submit">로그아웃</button>
     </form>
@@ -36,6 +40,11 @@
   {% endif %}
 
   <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+    {% endfor %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 

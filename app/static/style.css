@@ -200,6 +200,44 @@ html { scroll-behavior: smooth; }
   font: inherit; font-weight: 700; cursor: pointer;
 }
 .login-form button:hover { filter: brightness(1.08); }
+.login-form textarea {
+  padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 400; resize: vertical;
+}
+.login-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.field-help { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.login-foot { margin: 18px 0 0; font-size: 14px; }
+.signup-card { max-width: 520px; }
+.privacy {
+  background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 13px;
+}
+.privacy ul { margin: 6px 0 10px; padding-left: 18px; color: var(--muted); }
+.privacy .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 13px; }
+.privacy .check input { margin-top: 2px; }
+
+/* 회원 관리 */
+.adminlink { color: #fff; font-weight: 600; }
+.pending-badge {
+  display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 999px;
+  background: #e5484d; color: #fff; font-size: 12px; text-align: center;
+}
+.page-title { font-size: 24px; margin: 0 0 4px; }
+.flash { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; border: 1px solid; }
+.flash-ok { background: #e8f5ec; border-color: #b7e0c3; color: #1d5a32; }
+.flash-error { background: #fdecea; border-color: #f5c2bd; color: #7a1f17; }
+.admin-table td { vertical-align: top; }
+.admin-table .purpose { max-width: 320px; }
+.admin-table .actions { white-space: nowrap; text-align: right; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.nowrap { white-space: nowrap; }
+form.inline { display: inline; }
+.btn {
+  padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  font: inherit; font-size: 13px; cursor: pointer; color: var(--ink);
+}
+.btn:hover { background: #f3f4f6; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
+.btn-danger { color: #b42318; border-color: #f5c2bd; }
 
 @media (max-width: 900px) {
   .risk { grid-template-columns: 1fr; }

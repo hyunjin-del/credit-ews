@@ -44,6 +44,9 @@ class Config:
         hashlib.sha256(f"credit-ews-session:{SITE_USERS}:{DART_API_KEY}".encode()).hexdigest()
         if SITE_USERS else secrets.token_hex(32)
     )
+    # 가입 신청한 회원을 저장할 곳. 배포 사이트는 바깥 Postgres(Neon 등) 주소, 비우면 아래 SQLite 파일
+    DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+    USERS_DB_PATH = str(PROJECT_ROOT / "data/users.sqlite3")
     PERMANENT_SESSION_LIFETIME = timedelta(hours=12)  # 12시간 지나면 다시 로그인
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
