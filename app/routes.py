@@ -5,8 +5,10 @@
 """
 from flask import Blueprint, current_app, render_template, request
 
+from .risk_report import rate
 from .charts import ratio_chart
 from .dart_client import DartError, NoDataError
+from .user_store import UserStoreError
 from .financials import ITEM_LABELS, RATIO_LABELS, format_krw_eok, format_number
 
 bp = Blueprint("main", __name__)
@@ -71,6 +73,17 @@ def company(corp_code: str):
     # 경보의 근거가 된 공시(접수번호) — 공시 목록에 '경보 관련' 표시를 붙입니다
     flagged = {e["rcept_no"] for r in data["rules"] for e in r.evidence if e.get("rcept_no")}
 
+    # 동종업계 비교·거시경제 지표(코드 계산, 무료)와 기업리스크 보고서 요약
+    from .report_routes import comparison_for, macro_now
+    comparison, macro = comparison_for(data), macro_now()
+    report_latest = report_running = None
+    if not current_app.config["DEMO_MODE"]:
+        try:
+            store = current_app.extensions["report_store"]
+            report_latest, report_running = store.latest_done(corp_code), store.running(corp_code)
+        except UserStoreError:
+            pass
+
     return render_template(
         "company.html",
         data=data,
@@ -79,4 +92,9 @@ def company(corp_code: str):
         ratio_labels=RATIO_LABELS,
         item_labels=ITEM_LABELS,
         charts=charts,
+        comparison=comparison,
+        macro=macro,
+        report_latest=report_latest,
+        report_running=report_running,
+        rate=rate,
     )

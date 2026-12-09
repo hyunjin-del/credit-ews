@@ -1,0 +1,14 @@
+{# 거시경제 지표 표 — macro 값이 필요합니다. #}
+{% if macro.status == 'ok' %}
+<table class="table macro-table">
+  <thead><tr><th>지표</th><th class="num">값</th><th>기준 시점</th></tr></thead>
+  <tbody>
+  {% for m in macro['items'] %}
+    <tr><th scope="row">{{ m.name }}</th><td class="num">{{ m.value }} {{ m.unit }}</td><td class="muted">{{ m.time }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted tiny">출처: 한국은행 ECOS 100대 통계지표{% if macro.demo %} — 데모용 예시 값(실제 아님){% else %} · {{ macro.fetched_at }} 조회{% endif %}</p>
+{% else %}
+<p class="muted">{{ macro.reason }}</p>
+{% endif %}

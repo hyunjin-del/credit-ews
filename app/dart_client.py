@@ -147,6 +147,17 @@ class DartClient:
         return data.get("list", [])
 
 
+    # ---------- 6. 여러 회사의 주요 계정(동종업계 비교용) ----------
+    def get_multi_accounts(self, corp_codes: list[str], year: int, report: str = "annual") -> list[dict]:
+        """여러 회사(최대 100개)의 주요 계정(자산·부채·자본·매출·영업이익·순이익 등)을 한 번에 받습니다."""
+        try:
+            data = self._get_json("fnlttMultiAcnt.json", corp_code=",".join(corp_codes), bsns_year=str(year),
+                                  reprt_code=REPORT_CODES[report])
+        except NoDataError:
+            return []
+        return data.get("list", [])
+
+
 def parse_corp_code_zip(content: bytes) -> list[dict]:
     """corpCode.xml ZIP 파일 내용을 회사 목록(dict 리스트)으로 바꿉니다."""
     with zipfile.ZipFile(io.BytesIO(content)) as zf:

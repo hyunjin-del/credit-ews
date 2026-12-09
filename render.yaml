@@ -8,7 +8,8 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT
+    # 리스크 보고서·업종 정보 수집은 몇 분 걸리므로 뒤에서(스레드) 돌리고, 그동안 다른 화면도 열리게 스레드 4개로 실행
+    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
     autoDeploy: true            # GitHub main 브랜치에 올릴 때마다 자동으로 다시 배포
     envVars:
       - key: SITE_REPO_URL      # 화면 아래쪽에 표시할 GitHub 저장소 주소
@@ -19,5 +20,11 @@ services:
         sync: false             # 값은 Render 화면(Environment)에서 직접 입력 — GitHub에 올리지 않음
       - key: DART_API_KEY       # DART 인증키. 넣으면 실제 회사 조회, 비우면 데모 모드
         sync: false
-      - key: DATABASE_URL       # 가입 회원을 저장할 Postgres 주소(Neon 무료). 없으면 가입 신청을 받지 않음
+      - key: DATABASE_URL       # 회원·보고서·업종 정보를 저장할 Postgres 주소(Neon 무료). 없으면 가입 신청을 받지 않음
         sync: false
+      - key: ANTHROPIC_API_KEY  # Claude API 키(platform.claude.com). 넣으면 관리자가 기업리스크 보고서를 만들 수 있음
+        sync: false
+      - key: ECOS_API_KEY       # 한국은행 ECOS 키(ecos.bok.or.kr, 무료). 넣으면 거시경제 지표 표시
+        sync: false
+      - key: AI_MONTHLY_BUDGET_USD  # 한 달 AI 비용 상한(달러). 넘으면 보고서 생성을 막음
+        value: "10"

@@ -47,6 +47,13 @@ class Config:
     # 가입 신청한 회원을 저장할 곳. 배포 사이트는 바깥 Postgres(Neon 등) 주소, 비우면 아래 SQLite 파일
     DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
     USERS_DB_PATH = str(PROJECT_ROOT / "data/users.sqlite3")
+    # ---------- 기업리스크 보고서 ----------
+    # Claude API 키(platform.claude.com). 비우면 보고서를 만들지 않습니다(저장된 보고서 보기는 가능).
+    ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    # 한 달 AI 비용 상한(달러). 넘으면 보고서 생성을 막습니다. 기본 $10(약 13,500원)
+    AI_MONTHLY_BUDGET_USD = float(os.getenv("AI_MONTHLY_BUDGET_USD", "10") or 10)
+    # 한국은행 ECOS 키(ecos.bok.or.kr, 무료). 비우면 거시경제 지표를 건너뜁니다.
+    ECOS_API_KEY = os.getenv("ECOS_API_KEY", "").strip()
     PERMANENT_SESSION_LIFETIME = timedelta(hours=12)  # 12시간 지나면 다시 로그인
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

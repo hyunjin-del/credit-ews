@@ -1,0 +1,33 @@
+{# 동종업계 비교 표 — 기업 화면과 보고서에서 함께 씁니다. comparison 값이 필요합니다. #}
+{% set c = comparison %}
+{% if c.status == 'ok' %}
+<div class="industry-head">
+  <div>
+    <span class="cond cond-{{ {'부진': 'bad', '둔화': 'mid', '보통': 'ok'}[c.condition] }}">업황 {{ c.condition }}</span>
+    <b class="industry-position">{{ c.position }}</b>
+  </div>
+  <div class="muted small">{{ c.group_label }} · 상장사 {{ c.n }}곳 비교 · {{ c.year }}년 사업보고서{% if c.demo %} · 가상 기업{% endif %}</div>
+</div>
+<table class="table industry-table">
+  <thead><tr><th>지표</th><th class="num">이 회사</th><th class="num">업종 중앙값</th><th class="num">업종 25%~75%</th><th>업종 내 위치</th></tr></thead>
+  <tbody>
+  {% for key, m in c.metrics.items() %}
+    <tr>
+      <th scope="row">{{ m.label }} <span class="muted tiny">{{ '높을수록 나쁨' if m.higher_is_worse else '낮을수록 나쁨' }}</span></th>
+      <td class="num {% if m.company is not none and m.company < 0 %}neg{% endif %}">{{ fmt(m.company, m.unit) }}</td>
+      <td class="num">{{ fmt(m.median, m.unit) }}</td>
+      <td class="num">{{ fmt(m.q1, m.unit) }} ~ {{ fmt(m.q3, m.unit) }}</td>
+      <td><span class="pos {% if '나쁨' in m.position %}pos-bad{% elif '좋음' in m.position %}pos-good{% endif %}">{{ m.position }}</span>
+        {% if m.rank %}<span class="muted tiny">나쁜 순 {{ m.rank }}/{{ m.of }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted small industry-shares">업종 안에서 영업적자 {{ fmt(c.shares.op_loss, '%') }} · 순손실 {{ fmt(c.shares.net_loss, '%') }} ·
+  매출 감소 {{ fmt(c.shares.revenue_decline, '%') }} · 부채비율 400% 초과 {{ fmt(c.shares.debt_over_400, '%') }} · 자본잠식 {{ fmt(c.shares.impaired, '%') }}
+  · 업황 판정 이유: {{ c.condition_reason }}</p>
+<p class="muted tiny">같은 업종코드로 시작하는 상장사와 비교(DART 다중회사 주요계정, 연결 우선). 업황·회사 위치 판정은 코드 규칙이며 위험 등급 점수에는 넣지 않습니다.</p>
+{% else %}
+<p class="muted">{{ c.reason }}</p>
+{% if c.status == 'not_ready' and (is_admin or not login_required) %}<a class="btn" href="{{ url_for('report.data_admin') }}">데이터 관리로 가기 →</a>{% endif %}
+{% endif %}

@@ -23,7 +23,9 @@
 
 <nav class="pagenav" aria-label="이 페이지 바로가기">
   <a href="#risk">위험 등급</a>
+  <a href="#industry">업종 비교</a>
   <a href="#rules">점검 결과</a>
+  <a href="#report">리스크 보고서</a>
   <a href="#finance">재무</a>
   <a href="#filings">공시 <span class="muted">{{ data.filings|length }}</span></a>
 </nav>
@@ -48,6 +50,9 @@
     <ol class="reasons">{% for r in grade.reasons %}<li>{{ r }}</li>{% endfor %}</ol>
     {% else %}
     <p class="muted small">점수가 붙은 위험 신호가 없습니다.</p>
+    {% endif %}
+    {% if comparison.status == 'ok' %}
+    <p class="industry-line"><a href="#industry">업황 {{ comparison.condition }} · {{ comparison.position }}</a></p>
     {% endif %}
     <p class="muted small z-line">Altman Z''-Score {{ '%.2f'|format(grade.z_score) if grade.z_score is not none else '—' }} ({{ grade.z_zone }})
       · 규칙 {{ grade.checked }}/{{ grade.total_rules }}개 점검</p>
@@ -81,6 +86,11 @@
   </div>
 </section>
 
+<section class="card" id="industry">
+  <h2 class="card-title">동종업계 비교 <span class="count">등급이 업황 탓인지, 회사 고유 문제인지 구분</span></h2>
+  {% include "_industry.html" %}
+</section>
+
 <section class="card" id="rules">
   <h2 class="card-title">조기경보 점검 결과 <span class="count">규칙 {{ data.rules|length }}개 · 기준값은 초기값이며 백테스트로 조정 예정</span></h2>
   <table class="table rules-table">
@@ -97,6 +107,26 @@
       {% endfor %}
     </tbody>
   </table>
+</section>
+
+<section class="card memo-card" id="report">
+  <h2 class="card-title">기업리스크 보고서 <span class="count">재무 + 공시 + 동종업계 + 거시경제 + 뉴스·경제이슈</span></h2>
+  {% if demo_mode %}
+  <p>가상 회사용 <b>예시 보고서</b>를 볼 수 있습니다. 문장마다 근거가 달려 있고, 근거와 숫자를 코드로 대조한 검증률이 함께 표시됩니다.</p>
+  {% elif report_latest %}
+  {% set v = report_latest.verification %}
+  <p>{{ report_latest.finished_at }} 작성 ·
+    문장 검증률 <b>{{ rate(v.sentence_passed, v.sentence_total) }}%</b> ·
+    수치 일치율 <b>{% if v.numbers_total %}{{ rate(v.numbers_matched, v.numbers_total) }}%{% else %}해당 없음{% endif %}</b></p>
+  {% else %}
+  <p class="muted">아직 만든 보고서가 없습니다.{% if report_running %} 지금 작성 중입니다.{% endif %}</p>
+  {% endif %}
+  <a class="btn btn-primary" href="{{ url_for('report.view', corp_code=data.info.corp_code) }}">기업리스크 보고서 {% if demo_mode or report_latest %}보기{% else %}화면으로{% endif %} →</a>
+</section>
+
+<section class="card" id="macro">
+  <h2 class="card-title">거시경제 지표 <span class="count">금리·환율·물가 — 이자 부담과 업황에 영향</span></h2>
+  {% include "_macro.html" %}
 </section>
 
 <div id="finance" class="anchor"></div>
@@ -211,6 +241,6 @@
 
 <section class="card next-phase">
   <h2 class="card-title">다음 단계에서 추가될 기능</h2>
-  <p class="muted">AI 검토 메모(F4), 분석 모드 선택(F6), 검증률(F11)이 이 자리에 들어갑니다. 등급별 과거 부도율은 백테스트 후 표시합니다.</p>
+  <p class="muted">공시·감사보고서 원문 정독을 리스크 보고서 근거로 추가하고, 등급별 과거 부도율은 백테스트 후 표시합니다.</p>
 </section>
 {% endblock %}

@@ -1,0 +1,14 @@
+{# 보고서 한 섹션의 문장 목록 — section 값이 필요합니다. #}
+{% if section.sentences %}
+<ul class="memo-sentences">
+  {% for s in section.sentences %}
+  <li class="sentence {% if not s.check.ok %}sentence-fail{% endif %}" data-index="{{ s.index }}" tabindex="0">
+    <span class="sentence-text">{{ s.text }}</span>
+    <span class="chips">{% for e in s.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
+    {% if not s.check.ok %}
+    <div class="fail-reason">검증 실패: {{ (s.check.code_reasons + ([s.check.ai_reason] if s.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">내용 없음</p>{% endif %}

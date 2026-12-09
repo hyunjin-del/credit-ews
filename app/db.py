@@ -111,6 +111,15 @@ class Database:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def listed_corps(self) -> list[dict]:
+        """상장사(종목코드가 있는 회사) 목록. 동종업계 비교 대상을 찾을 때 씁니다."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT corp_code, corp_name, stock_code FROM corps "
+                "WHERE stock_code IS NOT NULL AND TRIM(stock_code) != '' ORDER BY corp_code"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_corp(self, corp_code: str) -> dict | None:
         with self._connect() as conn:
             row = conn.execute(

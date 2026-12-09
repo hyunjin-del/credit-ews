@@ -66,6 +66,11 @@ class FakeDartClient:
         ]
 
 
+    def get_multi_accounts(self, corp_codes, year, report="annual"):
+        self.calls.append(("multi", tuple(corp_codes), year))
+        return []
+
+
 class FakeNtsClient:
     def __init__(self, code="01"):
         self.code = code

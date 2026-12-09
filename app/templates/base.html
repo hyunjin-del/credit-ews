@@ -7,6 +7,7 @@
   <title>{% block title %}기업 여신 조기경보 대시보드{% endblock %}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
   {% set signed_in = current_user or not login_required %}
@@ -24,6 +25,7 @@
     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if is_admin %}
+      <a class="adminlink" href="{{ url_for('report.data_admin') }}">데이터 관리</a>
       <a class="adminlink" href="{{ url_for('auth.admin_users') }}">회원 관리{% if pending_count %} <span class="pending-badge">{{ pending_count }}</span>{% endif %}</a>
       {% endif %}
       <span>{{ current_user }} 님</span>

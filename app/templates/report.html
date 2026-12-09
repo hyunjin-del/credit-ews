@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}{{ report_name }} · {{ info.corp_name }}{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block content %}
+<div class="report-head no-print">
+  <div>
+    <a class="muted small" href="{{ url_for('main.company', corp_code=info.corp_code) }}">← {{ info.corp_name }} 기업 화면</a>
+    <h1 class="page-title">{{ report_name }}</h1>
+    <p class="muted small">재무·공시·동종업계·거시경제·뉴스를 모아 AI가 쓴 초안입니다. 계산과 경보·업황 판정은 코드가 했고,
+      AI는 근거를 문장으로 옮기고 분야별 리스크 수준을 근거와 함께 평가했습니다. 여신 판단을 대신하지 않습니다.</p>
+  </div>
+  {% if record %}
+  <button type="button" class="btn btn-primary btn-print" onclick="window.print()">보고서 인쇄</button>
+  {% endif %}
+</div>
+
+{% if store_error %}<div class="alert no-print">{{ store_error }}</div>{% endif %}
+{% for e in errors %}<div class="alert no-print">{{ e }}</div>{% endfor %}
+
+{# ---------- 관리자: 보고서 만들기 ---------- #}
+{% if can_generate %}
+<section class="card no-print">
+  <h2 class="card-title">보고서 만들기 <span class="count">관리자만 보입니다</span></h2>
+  {% if not api_ready %}
+  <div class="alert">Claude API 키가 없습니다. Render의 Environment에 <code>ANTHROPIC_API_KEY</code>를 넣으면 보고서를 만들 수 있습니다.</div>
+  {% elif not persistent %}
+  <div class="alert">보고서를 저장할 DB(<code>DATABASE_URL</code>)가 없어 만들 수 없습니다.</div>
+  {% endif %}
+  {% if running %}
+  <div class="flash flash-ok">{{ modes[running.mode].label if running.mode in modes else running.mode }} 모드로 작성 중입니다({{ running.created_at }} 시작).
+    뉴스·경제이슈 검색 → 작성 → 검증 순서로 보통 2~5분 걸리며, 이 화면은 15초마다 새로 고쳐집니다.</div>
+  {% else %}
+  <form method="post" action="{{ url_for('report.generate', corp_code=info.corp_code) }}" class="mode-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modes">
+      {% for key, m in modes.items() %}
+      <label class="mode{% if key == default_mode %} mode-default{% endif %}">
+        <input type="radio" name="mode" value="{{ key }}" {% if key == default_mode %}checked{% endif %}>
+        <span class="mode-name">{{ m.label }}{% if key == default_mode %} <span class="tag">기본값</span>{% endif %}</span>
+        <span class="mode-desc">{{ m.desc }}</span>
+        <span class="mode-cost">예상 ${{ '%.2f'|format(estimates[key]) }} ({{ krw(estimates[key]) }})</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted small">이번 달 사용 ${{ '%.2f'|format(month_cost) }} / 한도 ${{ '%.2f'|format(budget) }} ·
+      예상 비용은 자료 분량과 검색 횟수로 어림한 값이고(검색 1회 $0.01 + 읽은 분량), 실제 비용은 작성 뒤 API 응답으로 기록합니다.
+      {% if record %}다시 만들면 비용이 다시 듭니다.{% endif %}</p>
+    <button type="submit" class="btn btn-primary" {% if not api_ready or not persistent %}disabled{% endif %}>보고서 생성</button>
+  </form>
+  {% endif %}
+  {% if latest_failed and not running %}
+  <div class="alert">마지막 작성이 실패했습니다({{ latest_failed.finished_at }}): {{ latest_failed.error }}
+    {% if latest_failed.cost_usd %}· 실패 전까지 사용 ${{ '%.4f'|format(latest_failed.cost_usd) }}{% endif %}</div>
+  {% endif %}
+</section>
+{% elif running and not record %}
+<div class="flash flash-ok no-print">관리자가 보고서를 작성하고 있습니다. 잠시 뒤 다시 확인해 주세요.</div>
+{% endif %}
+
+{# ---------- 보고서 ---------- #}
+{% if record %}
+{% set v = record.verification %}
+<div class="print-cover print-only">
+  <div class="print-title">{{ report_name }}</div>
+  <div class="print-company">{{ info.corp_name }}{% if info.stock_code %} ({{ info.stock_code }}){% endif %}</div>
+  <div class="print-meta">작성 {{ record.finished_at }}{% if record.created_by %} · {{ record.created_by }}{% endif %} ·
+    {% if record.mode == 'demo' %}예시 보고서{% else %}분석 모드 {{ modes[record.mode].label if record.mode in modes else record.mode }}{% endif %} ·
+    이 사이트의 위험 등급 {{ grade.label }} · 출력 {{ today }}</div>
+  <div class="print-meta">문장 검증률 {{ view.sentence_rate if view.sentence_rate is not none else '—' }}% ({{ v.sentence_passed }}/{{ v.sentence_total }}) ·
+    수치 일치율 {% if view.number_rate is none %}—{% else %}{{ view.number_rate }}%{% endif %} ({{ v.numbers_matched }}/{{ v.numbers_total }}) ·
+    {{ 'AI 독립 검증 포함' if v.ai_used else '코드 검증만' }}</div>
+  <div class="print-note">공개정보(DART·한국은행·언론 보도) 기반 AI 초안이며 여신 판단을 대신하지 않습니다. 이 사이트의 위험 등급은 은행 신용위험평가 등급이 아닙니다.</div>
+</div>
+
+<section class="card memo-meta no-print">
+  <div class="memo-rates">
+    <div class="rate-box {% if view.sentence_rate is not none and view.sentence_rate < 90 %}rate-low{% endif %}">
+      <div class="rate-label">문장 검증률</div>
+      <div class="rate-value">{{ view.sentence_rate if view.sentence_rate is not none else '—' }}%</div>
+      <div class="rate-sub">{{ v.sentence_passed }}/{{ v.sentence_total }}문장 통과</div>
+    </div>
+    <div class="rate-box {% if view.number_rate is not none and view.number_rate < 100 %}rate-low{% endif %}">
+      <div class="rate-label">수치 일치율</div>
+      <div class="rate-value">{% if view.number_rate is none %}—{% else %}{{ view.number_rate }}%{% endif %}</div>
+      <div class="rate-sub">{% if v.numbers_total %}{{ v.numbers_matched }}/{{ v.numbers_total }}개 일치{% else %}숫자 없음{% endif %}</div>
+    </div>
+    <div class="memo-info small">
+      <div>작성 {{ record.finished_at }}{% if record.created_by %} · {{ record.created_by }}{% endif %}</div>
+      <div>{% if record.mode == 'demo' %}미리 작성한 예시 보고서 · 코드 검증만 · 외부 이슈는 가상 기사{% else %}분석 모드 {{ modes[record.mode].label if record.mode in modes else record.mode }}
+        {% if v.ai_used %}· AI 독립 검증 포함{% else %}· 코드 검증만{% endif %}{% endif %}
+        · 뉴스·경제이슈 {{ record.research.issue_count if record.research else 0 }}건</div>
+      {% if can_generate and record.stages %}
+      <div class="muted">실제 비용 ${{ '%.4f'|format(record.cost_usd) }} ({{ krw(record.cost_usd) }}) —
+        {% for s in record.stages %}{{ s.stage }} {{ model_labels.get(s.model, s.model) }}{% if s.searches %} 검색 {{ s.searches }}회{% endif %} 입력 {{ '{:,}'.format(s.input_tokens) }}·출력 {{ '{:,}'.format(s.output_tokens) }}토큰{% if not loop.last %}, {% endif %}{% endfor %}</div>
+      {% endif %}
+      <div class="memo-actions">
+        <button type="button" class="btn btn-primary" onclick="window.print()">보고서 인쇄</button>
+        <a class="btn" href="{{ url_for('report.download', corp_code=info.corp_code, report_id=record.id) }}">마크다운 내려받기</a>
+      </div>
+    </div>
+  </div>
+  <p class="muted small rate-help">문장 검증률: 근거 번호가 실제로 있고, 문장 속 숫자가 인용한 근거와 그대로 일치하고{% if v.ai_used %}, AI 독립 검증도 통과한{% endif %} 문장의 비율 ·
+    수치 일치율: 보고서에 나온 숫자 중 근거 자료와 일치한 숫자의 비율. 통과하지 못한 문장은 빨간색으로 표시됩니다.
+    인쇄할 때는 브라우저 인쇄 창에서 'PDF로 저장'을 고르면 PDF 파일로도 받을 수 있습니다.</p>
+  {% if outdated %}<div class="alert">이 보고서를 만든 뒤 새 공시나 재무자료가 나왔습니다. 최신 내용으로 다시 만드는 것을 권장합니다.</div>{% endif %}
+</section>
+
+<div class="memo-layout">
+  <article class="card memo-body report-body" id="memo-body">
+    {% for section in view.sections if section.key == 'summary' %}
+    <h2 class="memo-section">{{ section.title }}</h2>
+    {% include "_sentences.html" %}
+    {% endfor %}
+
+    <h2 class="memo-section">분야별 리스크 수준 <span class="count">AI 평가 · 근거 필수 · 위험 등급 점수와는 별개</span></h2>
+    <table class="table ratings-table">
+      <thead><tr><th style="width:120px">분야</th><th style="width:96px">수준</th><th>근거</th></tr></thead>
+      <tbody>
+      {% for r in view.ratings %}
+        <tr class="sentence {% if not r.check.ok %}sentence-fail{% endif %}" data-index="{{ r.index }}" tabindex="0">
+          <th scope="row">{{ r.area }}</th>
+          <td><span class="level level-{{ {'높음': 'high', '보통': 'mid', '낮음': 'low'}.get(r.level, 'na') }}">{{ r.level }}</span></td>
+          <td><span class="sentence-text">{{ r.reason }}</span>
+            <span class="chips">{% for e in r.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
+            {% if not r.check.ok %}<div class="fail-reason">검증 실패: {{ (r.check.code_reasons + ([r.check.ai_reason] if r.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    {% for section in view.sections if section.key != 'summary' %}
+    <h2 class="memo-section">{{ section.title }}</h2>
+    {% include "_sentences.html" %}
+    {% endfor %}
+
+    <h2 class="memo-section">최종 의견 <span class="count">심사역 작성란 — AI는 쓰지 않습니다</span></h2>
+    <div class="opinion-box"></div>
+
+    <h2 class="memo-section">부록 A. 동종업계 비교 <span class="count">현재 기준</span></h2>
+    {% include "_industry.html" %}
+
+    <h2 class="memo-section">부록 B. 거시경제 지표 <span class="count">현재 기준</span></h2>
+    {% include "_macro.html" %}
+
+    <h2 class="memo-section">부록 C. 검색한 뉴스·경제 이슈</h2>
+    {% if view.issues %}
+    <ol class="issues">
+      {% for b in view.issues %}
+      <li id="ev-{{ b.id }}-issue">
+        <div><b>[{{ b.id }}]</b> {% if b.url %}<a href="{{ b.url }}" target="_blank" rel="noopener">{{ b.title }}</a>{% else %}{{ b.title }}{% endif %}</div>
+        {% for line in b.lines %}<div class="issue-line {% if line.startswith('인용') %}issue-quote{% endif %}">{{ line }}</div>{% endfor %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="muted">찾은 이슈가 없습니다.</p>{% endif %}
+    {% if record.research and record.research.queries %}
+    <p class="muted tiny">검색어: {{ record.research.queries|join(' · ') }}</p>
+    {% endif %}
+
+    <h2 class="memo-section">출처</h2>
+    <ul class="sources">
+      {% for b in view.sources %}
+      <li id="ev-{{ b.id }}"><b>[{{ b.id }}]</b> {{ b.title }} — {{ b.lines|join(' / ') }}
+        {% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noopener">원문</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </article>
+
+  <aside class="card evidence-panel no-print" id="evidence-panel" aria-live="polite">
+    <h2 class="card-title">근거</h2>
+    <div id="evidence-content"><p class="muted">왼쪽 보고서의 문장을 누르면 그 문장의 근거 자료와 검증 결과가 여기에 나옵니다.</p></div>
+  </aside>
+</div>
+<script type="application/json" id="memo-data">{{ view.panel_data|tojson }}</script>
+{% elif not running and not can_generate %}
+<section class="card"><p class="muted">아직 만든 보고서가 없습니다. 관리자가 보고서를 만들면 여기에서 볼 수 있습니다.</p></section>
+{% endif %}
+
+{# ---------- 작성 기록 ---------- #}
+{% if history %}
+<section class="card no-print">
+  <h2 class="card-title">작성 기록 <span class="count">최근 {{ history|length }}건</span></h2>
+  <table class="table">
+    <thead><tr><th>시작</th><th>모드</th><th>상태</th><th>문장 검증률</th>{% if can_generate %}<th class="num">비용</th>{% endif %}<th></th></tr></thead>
+    <tbody>
+      {% for h in history %}
+      <tr>
+        <td class="nowrap">{{ h.created_at }}</td>
+        <td>{{ modes[h.mode].label if h.mode in modes else h.mode }}</td>
+        <td>{{ {'done': '완료', 'running': '작성 중', 'failed': '실패'}.get(h.status, h.status) }}</td>
+        <td>{% if h.verification and h.verification.sentence_total %}{{ (h.verification.sentence_passed * 100 / h.verification.sentence_total)|round|int }}%{% else %}—{% endif %}</td>
+        {% if can_generate %}<td class="num">${{ '%.4f'|format(h.cost_usd) }}</td>{% endif %}
+        <td>{% if h.status == 'done' %}{% if record and record.id == h.id %}<span class="muted">보는 중</span>{% else %}<a href="{{ url_for('report.view', corp_code=info.corp_code, id=h.id) }}">보기</a>{% endif %}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var dataEl = document.getElementById('memo-data');
+  if (!dataEl) return;
+  var data = JSON.parse(dataEl.textContent);
+  var panel = document.getElementById('evidence-content');
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function show(row) {
+    document.querySelectorAll('.sentence.selected').forEach(function (s) { s.classList.remove('selected'); });
+    row.classList.add('selected');
+    var idx = row.getAttribute('data-index');
+    var check = data.checks[idx] || {};
+    panel.innerHTML = '';
+    panel.appendChild(el('div', 'verdict ' + (check.ok ? 'verdict-ok' : 'verdict-fail'), check.ok ? '검증 통과' : '검증 실패'));
+    var reasons = (check.code_reasons || []).slice();
+    if (check.ai_verdict) reasons.push('AI 독립 검증: ' + (check.ai_verdict === 'pass' ? '통과' : '실패') + (check.ai_reason ? ' — ' + check.ai_reason : ''));
+    else reasons.push('AI 독립 검증: 이 모드에서는 하지 않음');
+    reasons.forEach(function (r) { panel.appendChild(el('p', 'small muted', r)); });
+    (data.sentences[idx] || []).forEach(function (id) {
+      var b = data.blocks[id];
+      var box = el('div', 'ev-block');
+      box.appendChild(el('div', 'ev-id', '[' + id + ']'));
+      if (!b) { box.appendChild(el('div', 'small', '입력 자료에 없는 근거 번호')); panel.appendChild(box); return; }
+      box.appendChild(el('div', 'ev-title', b.title));
+      b.lines.forEach(function (line) { box.appendChild(el('div', 'ev-line', line)); });
+      if (b.url) { var a = el('a', 'small', '원문 보기'); a.href = b.url; a.target = '_blank'; a.rel = 'noopener'; box.appendChild(a); }
+      panel.appendChild(box);
+    });
+  }
+  document.querySelectorAll('.sentence').forEach(function (row) {
+    row.addEventListener('click', function (ev) { if (ev.target.classList.contains('chip') || ev.target.tagName === 'A') return; show(row); });
+    row.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); show(row); } });
+  });
+  var first = document.querySelector('.sentence-fail') || document.querySelector('.sentence');
+  if (first) show(first);
+})();
+</script>
+{% endblock %}
