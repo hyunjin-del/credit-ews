@@ -419,3 +419,88 @@ def test_report_page_404_for_bad_code(live_app):
     assert client.get("/company/abc/report").status_code == 404
     assert client.get("/company/99999999/report").status_code == 404
     assert client.get(f"/company/{CORP}/report/nope.md").status_code == 404
+
+
+# ---------------------------------------------------------------- 날짜·신뢰 매체
+@pytest.mark.parametrize("raw, expected", [
+    ("3 days ago", "2026-12-06"),
+    ("1 day ago", "2026-12-08"),
+    ("a day ago", "2026-12-08"),
+    ("5 hours ago", "2026-12-09"),
+    ("yesterday", "2026-12-08"),
+    ("2 weeks ago", "2026-11-25 (추정)"),
+    ("1 month ago", "2026-11-09 (추정)"),
+    ("April 30, 2025", "2025-04-30"),
+    ("Nov 2, 2026", "2026-11-02"),
+    ("2026-11-02T08:00:00Z", "2026-11-02"),
+    ("2026.11.02", "2026-11-02"),
+    ("", "표시 없음"),
+    ("언젠가", "언젠가"),
+])
+def test_normalize_date(raw, expected):
+    assert rr.normalize_date(raw, "2026-12-09") == expected
+
+
+def test_source_for_matches_subdomains_only_on_trusted_list():
+    from app.news_sources import allowed_domains, source_for
+    assert source_for("https://biz.chosun.com/x") == ("조선일보·조선비즈", "종합지")
+    assert source_for("https://www.yna.co.kr/view/AKR1") == ("연합뉴스", "통신사")
+    assert source_for("https://fakechosun.com/x") is None and source_for(None) is None
+    domains = allowed_domains()
+    assert "yna.co.kr" in domains and all("://" not in d for d in domains) and len(domains) <= 64
+
+
+def test_parse_research_converts_relative_dates_and_names_outlets():
+    content = [
+        {"type": "web_search_tool_result", "content": [
+            {"url": "https://www.yna.co.kr/view/1", "title": "연합 기사", "page_age": "3 days ago"}]},
+        {"type": "text", "text": "[업종] 수요 감소.", "citations": [
+            {"type": "web_search_result_location", "url": "https://www.yna.co.kr/view/1", "title": "연합 기사",
+             "cited_text": "수요가 5% 줄었다."}]},
+    ]
+    issues, _, _ = rr.parse_research(content, "2026-12-09")
+    assert issues[0]["date"] == "2026-12-06" and issues[0]["source"] == "연합뉴스 (통신사)"
+    lines = rr.issue_blocks(issues)[0].lines
+    assert "날짜: 2026-12-06" in lines and "매체: 연합뉴스 (통신사)" in lines
+
+
+def test_research_is_limited_to_trusted_outlets(live_app):
+    fake = FakeClaude(report=good_report(live_app))
+    context = {"corp_name": "x", "industry_name": "y", "as_of": "2026-12-09",
+               "base_blocks": [b.to_dict() for b in blocks_for(live_app).values()]}
+    result = rr.run_report(fake, "basic", context)
+    assert "yna.co.kr" in fake.calls[0]["allowed_domains"] and "신뢰 매체" in rr.RESEARCH_SYSTEM
+    assert result["research"]["trusted_only"]
+    assert "그 문장의 evidence에 넣은 블록 중 하나에 그대로 적혀 있어야 한다" in rr.WRITE_SYSTEM
+
+
+def test_client_sends_allowed_domains_and_drops_rejected_one():
+    rejected = FakeResponse(400, {"error": {"message": "Domain blocked.example is not accessible to our crawler"}})
+    ok = {"content": SEARCH_CONTENT, "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1}}
+    session = FakeSession([rejected, FakeResponse(200, ok)])
+    content, _ = ClaudeClient("k", session=session).create_with_search(
+        model="m", system="s", user="u", max_uses=2, max_tokens=10, allowed_domains=["yna.co.kr", "blocked.example"])
+    assert session.requests[0]["body"]["tools"][0]["allowed_domains"] == ["yna.co.kr", "blocked.example"]
+    assert session.requests[1]["body"]["tools"][0]["allowed_domains"] == ["yna.co.kr"]
+    assert content == SEARCH_CONTENT
+    other = FakeSession([FakeResponse(400, {"error": {"message": "bad request"}})])
+    with pytest.raises(ClaudeError) as exc:
+        ClaudeClient("k", session=other).create_with_search(model="m", system="s", user="u", max_uses=2,
+                                                            max_tokens=10, allowed_domains=["yna.co.kr"])
+    assert exc.value.status == 400 and len(other.requests) == 1
+
+
+def test_old_reports_show_relative_dates_as_calendar_dates(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude(), SITE_USERS="")
+    store = app.extensions["report_store"]
+    report_id = store.start(CORP, "테스트전자", "basic", "로컬", "s", [])
+    report = rr.normalize_report({"external": [{"text": "보도가 있음.", "evidence": ["E-1"]}]})
+    evidence = [{"id": "E-1", "kind": "이슈", "title": "옛 기사", "url": "https://www.yna.co.kr/1",
+                 "lines": ["분류: 업종", "날짜: 2 days ago", "출처: https://www.yna.co.kr/1", '인용: "문장"']}]
+    verification = rr.build_verification(rr.flat_sentences(report), {"E-1": evidence[0]}, None)
+    store.finish(report_id, report, evidence, verification, {"queries": []}, [], 0.1)
+    created = store.get(report_id)["created_at"][:10]
+    from datetime import date, timedelta
+    expected = (date.fromisoformat(created) - timedelta(days=2)).isoformat()
+    page = app.test_client().get(f"/company/{CORP}/report").get_data(as_text=True)
+    assert f"날짜: {expected}" in page and "2 days ago" not in page

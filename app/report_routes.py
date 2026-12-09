@@ -94,7 +94,10 @@ def _demo_record(overview: dict, comparison: dict, macro: dict) -> dict | None:
 
 def _view_model(record: dict) -> dict:
     """화면에 그리기 좋게 문장마다 검증 결과와 근거를 붙입니다."""
-    blocks_by_id = {b["id"]: b for b in record["evidence"]}
+    # 예전 보고서의 '3 days ago' 같은 날짜도 화면에는 연도-월-일로 보이게
+    evidence = [{**b, "lines": rr.normalize_issue_lines(b["lines"], record.get("created_at"))} if b["kind"] == "이슈"
+                else b for b in record["evidence"]]
+    blocks_by_id = {b["id"]: b for b in evidence}
     checks = {row["index"]: row for row in record["verification"]["sentences"]}
     sentences = rr.flat_sentences(record["report"])
     sections = {key: {"key": key, "title": title, "sentences": []} for key, title in rr.SECTIONS}
@@ -114,7 +117,7 @@ def _view_model(record: dict) -> dict:
         "sections": [sections[key] for key, _ in rr.SECTIONS],
         "ratings": ratings,
         "sources": [blocks_by_id[i] for i in dict.fromkeys(used)],
-        "issues": [b for b in record["evidence"] if b["kind"] == "이슈" and b["id"] != "E-없음"],
+        "issues": [b for b in evidence if b["kind"] == "이슈" and b["id"] != "E-없음"],
         "sentence_rate": rr.rate(v["sentence_passed"], v["sentence_total"]),
         "number_rate": rr.rate(v["numbers_matched"], v["numbers_total"]),
         "panel_data": {"blocks": {i: blocks_by_id[i] for i in dict.fromkeys(used)},

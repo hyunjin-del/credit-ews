@@ -20,9 +20,11 @@ MAX_CONTINUATIONS = 4  # 검색이 길어져 API가 잠시 멈추면(pause_turn)
 class ClaudeError(Exception):
     """Claude API 호출 실패. usage에는 실패 전까지 쓴 토큰이 들어 있을 수 있습니다."""
 
-    def __init__(self, message: str, usage: dict | None = None):
+    def __init__(self, message: str, usage: dict | None = None, status: int | None = None, detail: str = ""):
         super().__init__(message)
         self.usage = usage or {}
+        self.status = status   # HTTP 상태 코드(있으면)
+        self.detail = detail   # Claude 서버의 원래 오류 문구(영어)
 
 
 def _korean_error(status: int, body: dict) -> str:
@@ -73,7 +75,8 @@ class ClaudeClient:
                 wait = res.headers.get("retry-after")
                 self.sleep(min(float(wait), 60) if wait and wait.replace(".", "", 1).isdigit() else 2 ** attempt * 5)
                 continue
-            raise ClaudeError(_korean_error(res.status_code, data))
+            detail = (data.get("error") or {}).get("message", "") if isinstance(data, dict) else ""
+            raise ClaudeError(_korean_error(res.status_code, data), status=res.status_code, detail=detail)
         raise ClaudeError("Claude API 요청에 실패했습니다.")  # pragma: no cover
 
     def create_json(self, *, model: str, system: str, user: str, schema: dict, max_tokens: int,
@@ -106,18 +109,32 @@ class ClaudeClient:
         raise ClaudeError("Claude 응답을 읽지 못했습니다.", total)  # pragma: no cover
 
     def create_with_search(self, *, model: str, system: str, user: str, max_uses: int, max_tokens: int,
-                           effort: str = "medium") -> tuple[list[dict], dict]:
-        """웹 검색을 허용하고 답을 받습니다. (응답 블록 전체, 사용량{input/output tokens, web_search_requests})"""
+                           effort: str = "medium", allowed_domains: list[str] | None = None) -> tuple[list[dict], dict]:
+        """웹 검색을 허용하고 답을 받습니다. (응답 블록 전체, 사용량{input/output tokens, web_search_requests})
+        allowed_domains를 주면 그 도메인(하위 도메인 포함)에서만 검색합니다. 그중 검색할 수 없는 도메인이 있어
+        요청이 거절되면, 오류에 나온 도메인만 빼고 한 번 다시 요청합니다."""
         tool = {"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": max_uses,
                 "user_location": {"type": "approximate", "country": "KR", "timezone": "Asia/Seoul"}}
+        if allowed_domains:
+            tool["allowed_domains"] = list(allowed_domains)
         body = {"model": model, "max_tokens": max_tokens, "system": system, "tools": [tool],
                 "messages": [{"role": "user", "content": user}], "output_config": {"effort": effort}}
         total = {"input_tokens": 0, "output_tokens": 0, "web_search_requests": 0}
         content: list[dict] = []
-        for _ in range(MAX_CONTINUATIONS + 1):
+        retried_domains = False
+        attempts = 0
+        while attempts <= MAX_CONTINUATIONS:
+            attempts += 1
             try:
                 data = self._post(body)
             except ClaudeError as exc:
+                rejected = [d for d in tool.get("allowed_domains", []) if d in (exc.detail or "")]
+                if exc.status == 400 and rejected and not retried_domains and not content:
+                    tool["allowed_domains"] = [d for d in tool["allowed_domains"] if d not in rejected]
+                    retried_domains = True
+                    attempts -= 1
+                    if tool["allowed_domains"]:
+                        continue
                 exc.usage = dict(total)
                 raise
             usage = data.get("usage") or {}

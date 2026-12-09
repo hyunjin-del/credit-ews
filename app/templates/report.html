@@ -157,6 +157,10 @@
     {% if record.research and record.research.queries %}
     <p class="muted tiny">검색어: {{ record.research.queries|join(' · ') }}</p>
     {% endif %}
+    {% if record.research and record.research.trusted_only %}
+    <p class="muted tiny">검색 범위: 신뢰 매체 {{ record.research.trusted_count }}곳(통신사·경제지·종합지·방송·공공기관·신용평가사)으로 제한 ·
+      날짜는 기사 페이지 기준이며, '며칠 전'처럼 표시된 기사는 보고서 작성일 기준으로 계산(주·달 단위는 추정)</p>
+    {% endif %}
 
     <h2 class="memo-section">출처</h2>
     <ul class="sources">

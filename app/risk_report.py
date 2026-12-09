@@ -12,10 +12,12 @@ Claude는 ① 웹에서 비재무 이슈를 찾아 출처를 모으고 ② 근�
 """
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from .claude_client import ClaudeError
 from .financials import ITEM_LABELS, RATIO_LABELS, format_number
+from .news_sources import TRUSTED_SOURCES, allowed_domains, source_for
 
 REPORT_NAME = "기업리스크 보고서"
 USD_TO_KRW = 1350  # 기획서와 같은 환율 가정
@@ -202,8 +204,10 @@ def issue_blocks(issues: list[dict]) -> list[Block]:
         return [Block("E-없음", "이슈", "외부 이슈 검색 결과", ["찾은 이슈 없음 또는 검색하지 않음"])]
     blocks = []
     for i, issue in enumerate(issues[:MAX_ISSUES], 1):
-        lines = [f"분류: {issue.get('scope') or '미분류'}", f"날짜: {issue.get('date') or '표시 없음'}",
-                 f"출처: {issue.get('url') or '가상 예시(링크 없음)'}"]
+        lines = [f"분류: {issue.get('scope') or '미분류'}", f"날짜: {issue.get('date') or '표시 없음'}"]
+        if issue.get("source"):
+            lines.append(f"매체: {issue['source']}")
+        lines.append(f"출처: {issue.get('url') or '가상 예시(링크 없음)'}")
         lines += [f"인용: \"{q}\"" for q in issue.get("quotes", [])]
         blocks.append(Block(f"E-{i}", "이슈", issue.get("title") or "제목 없음", lines, issue.get("url")))
     return blocks
@@ -218,6 +222,55 @@ def blocks_prompt(blocks: list[Block]) -> str:
     return "\n\n".join(f"[{b.id}] {b.text}" for b in blocks)
 
 
+# ---------------------------------------------------------------- 기사 날짜를 연도-월-일로
+_REL = re.compile(r"^(?:(\d+)|an?|one)\s+(minute|hour|day|week|month|year)s?\s+ago$")
+_REL_DAYS = {"minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30, "year": 365}
+_DATE_FORMATS = ["%Y-%m-%d", "%Y.%m.%d", "%Y/%m/%d", "%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y",
+                 "%Y년 %m월 %d일", "%Y. %m. %d."]
+
+
+def _as_date(value) -> date:
+    if isinstance(value, date):
+        return value
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return date.today()
+
+
+def normalize_date(text: str | None, base) -> str:
+    """검색 결과의 날짜(page_age)를 '2026-11-02' 형태로 바꿉니다.
+    '3 days ago'처럼 상대 날짜는 보고서 작성일(base)에서 거꾸로 셉니다. 주·달·년 단위는 정확하지 않아 '(추정)'을 붙입니다."""
+    raw = (text or "").strip()
+    if not raw:
+        return "표시 없음"
+    lowered = raw.lower().replace(".", "") if "ago" in raw.lower() else raw.lower()
+    base_date = _as_date(base)
+    if lowered in ("today", "just now"):
+        return base_date.isoformat()
+    if lowered == "yesterday":
+        return (base_date - timedelta(days=1)).isoformat()
+    m = _REL.match(lowered)
+    if m:
+        n = int(m.group(1)) if m.group(1) else 1
+        unit = m.group(2)
+        day = base_date - timedelta(days=n * _REL_DAYS[unit])
+        return day.isoformat() + (" (추정)" if unit in ("week", "month", "year") else "")
+    head = raw.split("T")[0] if re.match(r"^\d{4}-\d{2}-\d{2}T", raw) else raw
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(head.strip(), fmt).date().isoformat()
+        except ValueError:
+            continue
+    return raw  # 알 수 없는 형식은 그대로
+
+
+def normalize_issue_lines(lines: list[str], base) -> list[str]:
+    """예전에 저장된 보고서의 '날짜: 3 days ago' 줄을 화면에 보일 때 연도-월-일로 바꿉니다."""
+    return [f"날짜: {normalize_date(line[4:], base)}" if line.startswith("날짜: ") and "ago" in line.lower() else line
+            for line in lines]
+
+
 # ---------------------------------------------------------------- 2) 외부 이슈 조사(웹 검색)
 RESEARCH_SYSTEM = """너는 은행 기업여신 심사역을 돕는 조사 보조자다. 웹 검색으로 이 회사의 신용위험에 영향을 줄 수 있는
 최근 12개월의 비재무·외부환경 이슈를 찾는다.
@@ -230,7 +283,8 @@ RESEARCH_SYSTEM = """너는 은행 기업여신 심사역을 돕는 조사 보�
 규칙
 - 검색 결과에서 확인한 사실만 쓰고, 모든 사실에 출처를 인용한다. 추측·전망을 지어내지 않는다.
 - 이슈마다 한 문단으로 쓰고, 문단 맨 앞에 [기업] [업종] [거시] 중 하나를 붙인다. 날짜를 함께 쓴다.
-- 공식 기관, 신용평가사, 주요 언론을 우선한다. 같은 이름의 다른 회사 기사와 섞지 않는다.
+- 검색 범위는 통신사·주요 경제지·종합지·방송·공공기관·신용평가사 같은 신뢰 매체로 제한되어 있다.
+  그 안에서도 공식 기관·신용평가사·통신사 기사를 우선한다. 같은 이름의 다른 회사 기사와 섞지 않는다.
 - 찾은 이슈가 없으면 없다고 쓴다."""
 
 
@@ -242,9 +296,11 @@ def research_user_prompt(corp_name, stock_code, industry_name, as_of) -> str:
 _SCOPE_TAG = re.compile(r"\[(기업|업종|거시)\]")
 
 
-def parse_research(content: list[dict]) -> tuple[list[dict], list[str], str]:
+def parse_research(content: list[dict], as_of=None) -> tuple[list[dict], list[str], str]:
     """웹 검색 응답에서 (이슈 목록, 검색어 목록, 조사 글) 을 꺼냅니다.
-    이슈의 근거는 Claude가 쓴 요약이 아니라 웹 페이지에서 그대로 인용된 문장(cited_text)입니다."""
+    이슈의 근거는 Claude가 쓴 요약이 아니라 웹 페이지에서 그대로 인용된 문장(cited_text)입니다.
+    날짜는 연도-월-일로 바꾸고(as_of 기준), 신뢰 매체 목록에 있으면 매체 이름을 붙입니다."""
+    base = as_of or date.today()
     results, queries, issues, order, text_parts = {}, [], {}, [], []
     scope = None
     for block in content:
@@ -269,8 +325,10 @@ def parse_research(content: list[dict]) -> tuple[list[dict], list[str], str]:
                 url = cite["url"]
                 if url not in issues:
                     meta = results.get(url, {})
+                    source = source_for(url)
                     issues[url] = {"title": cite.get("title") or meta.get("title") or url, "url": url,
-                                   "date": meta.get("date"), "scope": scope, "quotes": []}
+                                   "date": normalize_date(meta.get("date"), base), "scope": scope, "quotes": [],
+                                   "source": f"{source[0]} ({source[1]})" if source else None}
                     order.append(url)
                 quote = re.sub(r"\s+", " ", cite.get("cited_text") or "").strip()
                 if quote and quote not in issues[url]["quotes"] and len(issues[url]["quotes"]) < 4:
@@ -286,6 +344,8 @@ WRITE_SYSTEM = f"""너는 은행 기업여신 심사역을 돕는 보조자다. 
 1. 사용자가 준 근거 블록에 있는 내용만 쓴다. 블록에 없는 사실·수치·업계 상황·추정은 쓰지 않는다.
 2. 모든 문장의 evidence 배열에 그 문장을 뒷받침하는 근거 ID(대괄호 안 글자, 예: F-2025-부채비율)를 1개 이상 넣는다. 문장 본문(text)에는 ID를 쓰지 않는다.
 3. 수치는 근거 블록에 적힌 표기 그대로 옮긴다. 반올림·단위 변환·새 계산(증감액, 증감률, 합계, 개수 세기)을 하지 않는다.
+   문장에 쓴 모든 숫자(연도, '12개월', '3회', '2년 연속' 같은 기간·횟수 포함)는 그 문장의 evidence에 넣은 블록 중 하나에 그대로 적혀 있어야 한다.
+   숫자가 적힌 블록을 evidence에 넣을 수 없으면 그 숫자를 빼고 쓴다. '확인 필요 사항'에서도 같다.
 4. 외부 이슈(E 블록)는 '인용' 문장에 있는 내용만 쓰고, 출처가 언론 보도임을 드러낸다(예: '~라는 보도가 있음').
 5. 대출·투자 가부, 신용등급, 최종 의견은 쓰지 않는다. '부실징후기업' 같은 법률 용어를 쓰지 않는다. 등급은 '이 사이트의 위험 등급'이라고 부른다.
 6. 심사 보고서 문체(~임, ~함, ~됨)로 간결하게 쓴다. 한 문장에는 한 가지 사실만 담는다.
@@ -513,9 +573,10 @@ def run_report(client, mode_key: str, context: dict) -> dict:
             model=mode["research_model"], system=RESEARCH_SYSTEM,
             user=research_user_prompt(context["corp_name"], context.get("stock_code"), context["industry_name"],
                                       context["as_of"]),
-            max_uses=mode["searches"], max_tokens=RESEARCH_MAX_TOKENS, effort=RESEARCH_EFFORT)
+            max_uses=mode["searches"], max_tokens=RESEARCH_MAX_TOKENS, effort=RESEARCH_EFFORT,
+            allowed_domains=allowed_domains())
         stages.append(_stage("외부 이슈 검색", mode["research_model"], usage))
-        issues, queries, research_text = parse_research(content)
+        issues, queries, research_text = parse_research(content, context["as_of"])
 
         blocks = [Block(b["id"], b["kind"], b["title"], b["lines"], b.get("url")) for b in context["base_blocks"]]
         blocks = [b for b in blocks if b.kind != "이슈"] + issue_blocks(issues)
@@ -546,7 +607,8 @@ def run_report(client, mode_key: str, context: dict) -> dict:
 
     return {"report": report, "evidence": list(blocks_by_id.values()),
             "verification": build_verification(sentences, blocks_by_id, ai_results),
-            "research": {"queries": queries, "issue_count": len(issues), "notes": research_text[:6000]},
+            "research": {"queries": queries, "issue_count": len(issues), "notes": research_text[:6000],
+                         "trusted_only": True, "trusted_count": len(TRUSTED_SOURCES)},
             "stages": stages, "cost_usd": round(sum(s["cost_usd"] for s in stages), 4)}
 
 
@@ -574,6 +636,6 @@ def to_markdown(record: dict) -> str:
     for block_id in dict.fromkeys(used):
         block = blocks_by_id.get(block_id)
         if block:
-            detail = " / ".join(block["lines"])
+            detail = " / ".join(normalize_issue_lines(block["lines"], record.get("created_at")))
             lines.append(f"- [{block_id}] {block['title']} — {detail}")
     return "\n".join(lines) + "\n"
