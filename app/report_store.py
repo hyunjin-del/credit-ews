@@ -6,9 +6,9 @@ import json
 import time
 import uuid
 
-from .user_store import UserStore, now_text
+from .user_store import SqliteBackend, UserStore, UserStoreError, now_text
 
-RUNNING, DONE, FAILED = "running", "done", "failed"
+RUNNING, DONE, FAILED, DELETED = "running", "done", "failed", "deleted"
 STALE_SECONDS = 20 * 60  # 이 시간이 지나도 '작성 중'이면 서버가 재시작된 것으로 보고 실패 처리
 
 SCHEMA = """
@@ -29,9 +29,16 @@ CREATE TABLE IF NOT EXISTS risk_reports (
     verification_json TEXT,
     stages_json       TEXT,
     cost_usd          DOUBLE PRECISION NOT NULL DEFAULT 0,
-    error             TEXT
+    error             TEXT,
+    final_opinion     TEXT,
+    opinion_updated_at TEXT,
+    opinion_updated_by TEXT
 )
 """
+
+# 이미 만들어진 표(예전 버전)에 나중에 추가한 칸. 없으면 추가하고, 있으면 그냥 넘어갑니다.
+ADDED_COLUMNS = ["final_opinion TEXT", "opinion_updated_at TEXT", "opinion_updated_by TEXT"]
+MAX_OPINION = 5000  # 최종 의견 최대 글자 수
 
 _JSON_FIELDS = {"evidence_json": "evidence", "report_json": "report", "verification_json": "verification",
                 "stages_json": "stages", "research_json": "research"}
@@ -61,8 +68,18 @@ class ReportStore:
     def _run(self, sql, params=()):
         if not self._ready:
             self.users._run(SCHEMA)
+            self._add_missing_columns()
             self._ready = True
         return self.users._run(sql, params)
+
+    def _add_missing_columns(self):
+        sqlite = isinstance(self.users.backend, SqliteBackend)
+        for column in ADDED_COLUMNS:
+            sql = f"ALTER TABLE risk_reports ADD COLUMN {'' if sqlite else 'IF NOT EXISTS '}{column}"
+            try:
+                self.users._run(sql)
+            except UserStoreError:
+                pass  # SQLite: 이미 있는 칸
 
     # ---------- 쓰기 ----------
     def start(self, corp_code, corp_name, mode, created_by, data_as_of, evidence) -> str:
@@ -102,8 +119,8 @@ class ReportStore:
 
     def history(self, corp_code, limit=10) -> list[dict]:
         self._expire_stale(corp_code)
-        rows, _ = self._run("SELECT * FROM risk_reports WHERE corp_code = %s ORDER BY started_epoch DESC LIMIT %s",
-                            (corp_code, limit))
+        rows, _ = self._run("SELECT * FROM risk_reports WHERE corp_code = %s AND status != %s "
+                            "ORDER BY started_epoch DESC LIMIT %s", (corp_code, DELETED, limit))
         return [_decode(r) for r in rows]
 
     def latest_done(self, corp_code) -> dict | None:
@@ -116,6 +133,34 @@ class ReportStore:
         rows, _ = self._run("SELECT * FROM risk_reports WHERE corp_code = %s AND status = %s "
                             "ORDER BY started_epoch DESC LIMIT 1", (corp_code, RUNNING))
         return _decode(rows[0]) if rows else None
+
+    def list_reports(self, sort: str = "recent") -> list[dict]:
+        """완성된 보고서 목록(가벼운 정보만). sort: recent(최근 등록순) / oldest(오래된 등록순) / name(기업명 가나다순)"""
+        rows, _ = self._run(
+            "SELECT id, corp_code, corp_name, mode, created_by, created_at, finished_at, started_epoch, cost_usd, "
+            "verification_json, report_json, final_opinion, opinion_updated_at FROM risk_reports WHERE status = %s",
+            (DONE,))
+        records = [_decode(r) for r in rows]
+        for r in records:
+            r["started_epoch"] = float(r.get("started_epoch") or 0)
+        records.sort(key=lambda r: r["started_epoch"], reverse=(sort != "oldest"))
+        if sort == "name":
+            records.sort(key=lambda r: r["corp_name"])  # 같은 기업은 최근 것이 먼저(안정 정렬)
+        return records
+
+    def update_opinion(self, report_id, text: str, updated_by: str) -> bool:
+        _, n = self._run("UPDATE risk_reports SET final_opinion = %s, opinion_updated_at = %s, opinion_updated_by = %s "
+                         "WHERE id = %s AND status = %s",
+                         (text[:MAX_OPINION] if text.strip() else None, now_text(), updated_by, report_id, DONE))
+        return n == 1
+
+    def delete(self, report_id) -> bool:
+        """보고서 내용을 지웁니다. 쓴 비용은 이번 달 예산 계산에 남아야 하므로 비용 기록 한 줄만 남깁니다."""
+        _, n = self._run(
+            "UPDATE risk_reports SET status = %s, evidence_json = %s, report_json = NULL, research_json = NULL, "
+            "verification_json = NULL, final_opinion = NULL WHERE id = %s AND status != %s AND status != %s",
+            (DELETED, "[]", report_id, RUNNING, DELETED))
+        return n == 1
 
     def month_cost(self, month: str) -> float:
         """month 예: '2026-12'. 그달에 쓴 AI 비용(달러, 실패한 호출 포함)."""

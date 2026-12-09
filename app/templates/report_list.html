@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}기업리스크 보고서 목록 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<div class="list-head">
+  <div>
+    <h1 class="page-title">기업리스크 보고서</h1>
+    <p class="muted">지금까지 만든 보고서 {{ items|length }}건{% if demo %} (데모: 가상 회사 예시 보고서){% endif %}.
+      새 보고서는 기업 화면의 <b>리스크 보고서</b>에서 {% if can_manage %}만들 수 있습니다{% else %}관리자가 만듭니다{% endif %}.</p>
+  </div>
+  <div class="sort-buttons" role="group" aria-label="정렬">
+    {% for key, label in sorts.items() %}
+    <a class="btn {% if key == sort %}btn-primary{% endif %}" href="{{ url_for('report.report_list', sort=key) }}"
+       {% if key == sort %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if store_error %}<div class="alert">{{ store_error }}</div>{% endif %}
+
+{% if items %}
+<section class="card report-list-card">
+  <table class="table report-list">
+    <thead>
+      <tr><th>보고서 이름</th><th>작성일</th><th>분야별 리스크 수준</th><th class="num">문장 검증률</th><th>최종 의견</th>
+        {% if can_manage and not demo %}<th class="num">비용</th>{% endif %}</tr>
+    </thead>
+    <tbody>
+    {% for r in items %}
+      <tr>
+        <td><a class="report-link" href="{{ r.url }}">{{ r.title }}</a>
+          <div class="muted tiny">{{ modes[r.mode].label + ' 모드' if r.mode in modes else '예시' }}{% if r.created_by %} · {{ r.created_by }}{% endif %}</div></td>
+        <td class="nowrap">{{ r.finished_at or r.created_at }}</td>
+        <td class="nowrap">
+          {% for g in r.ratings %}<span class="level level-{{ {'높음': 'high', '보통': 'mid', '낮음': 'low'}.get(g.level, 'na') }} level-sm"
+            title="{{ g.area }} {{ g.level }}">{{ g.area[:2] }} {{ g.level }}</span>{% endfor %}
+        </td>
+        <td class="num">{{ r.rate if r.rate is not none else '—' }}%</td>
+        <td>{% if r.has_opinion %}<span class="pos pos-good">작성함</span>{% else %}<span class="muted">비어 있음</span>{% endif %}</td>
+        {% if can_manage and not demo %}<td class="num">${{ '%.2f'|format(r.cost_usd) }}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="card"><p class="muted">아직 만든 보고서가 없습니다. 기업을 검색한 뒤 기업 화면의 <b>리스크 보고서</b>에서 만들 수 있습니다.</p></section>
+{% endif %}
+{% endblock %}

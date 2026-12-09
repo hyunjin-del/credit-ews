@@ -158,7 +158,7 @@ a:hover { text-decoration: underline; }
 
 /* 페이지 바로가기 메뉴와 공시 목록 접기 */
 html { scroll-behavior: smooth; }
-#risk, #industry, #rules, #report, #macro, #finance, #filings { scroll-margin-top: 64px; }
+#risk, #industry, #rules, #report, #macro, #finance, #filings, #opinion { scroll-margin-top: 80px; }
 .pagenav {
   position: sticky; top: 0; z-index: 5; display: flex; gap: 6px;
   margin: 0 0 16px; padding: 8px 0; background: var(--bg);
@@ -181,7 +181,7 @@ html { scroll-behavior: smooth; }
 /* 로그인 */
 .topsearch { margin-left: auto; }
 .userbox { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #d1d5db; }
-.topsearch + .userbox { margin-left: 0; }
+.topsearch + .userbox, .navlink + .userbox { margin-left: 16px; }
 .userbox button {
   padding: 6px 12px; border: 1px solid #374151; border-radius: 8px; background: #1f2937;
   color: #fff; font: inherit; cursor: pointer;
@@ -306,6 +306,25 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
 .ev-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--accent); }
 .ev-title { font-weight: 600; margin: 2px 0 4px; }
 .ev-line { color: #374151; }
+/* 보고서 목록·최종 의견 */
+.navlink { color: #fff; font-weight: 600; font-size: 14px; margin-left: 16px; white-space: nowrap; }
+.navlink:hover { text-decoration: underline; }
+.topsearch + .navlink { margin-left: 16px; }
+.list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.sort-buttons { display: flex; gap: 6px; }
+.report-list td { vertical-align: middle; }
+.report-link { font-weight: 700; }
+.level-sm { font-size: 11px; padding: 2px 6px; margin-right: 3px; }
+.crumbs { display: flex; gap: 14px; flex-wrap: wrap; }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.head-actions .btn { white-space: nowrap; }
+.btn-sm { padding: 3px 10px; font-size: 12px; margin-left: 8px; vertical-align: 2px; }
+.opinion-text { white-space: pre-wrap; padding: 14px 16px; line-height: 1.7; min-height: 0; }
+.opinion-form textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; line-height: 1.7; resize: vertical; }
+.opinion-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.opinion-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.opinion-actions .muted { margin-right: auto; }
+
 .report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .btn-print { padding: 10px 18px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .ratings-table { margin-bottom: 4px; }
@@ -343,6 +362,7 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
   .table th, .table td { padding: 4px 6px; }
   .ratings-table tr, .industry-table tr, .issues li, .sources li { break-inside: avoid; }
   .opinion-box { min-height: 45mm; border: 1px solid #999; }
+  .opinion-text { min-height: 0; padding: 4mm; }
   a { color: #111; text-decoration: none; }
   .issues a::after, .sources a::after { content: " (" attr(href) ")"; font-size: 7.5pt; color: #555; word-break: break-all; }
 }

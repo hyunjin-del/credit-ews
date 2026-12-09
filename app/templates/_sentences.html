@@ -6,7 +6,7 @@
     <span class="sentence-text">{{ s.text }}</span>
     <span class="chips">{% for e in s.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
     {% if not s.check.ok %}
-    <div class="fail-reason">검증 실패: {{ (s.check.code_reasons + ([s.check.ai_reason] if s.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>
+    <div class="fail-reason">검증 실패: {{ ((s.check.code_reasons or []) + ([s.check.ai_reason] if s.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>
     {% endif %}
   </li>
   {% endfor %}

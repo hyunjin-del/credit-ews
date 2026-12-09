@@ -1,16 +1,30 @@
 {% extends "base.html" %}
-{% block title %}{{ report_name }} · {{ info.corp_name }}{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 <div class="report-head no-print">
   <div>
-    <a class="muted small" href="{{ url_for('main.company', corp_code=info.corp_code) }}">← {{ info.corp_name }} 기업 화면</a>
-    <h1 class="page-title">{{ report_name }}</h1>
+    <div class="crumbs small">
+      <a class="muted" href="{{ url_for('report.report_list') }}">← 보고서 목록</a>
+      <a class="muted" href="{{ url_for('main.company', corp_code=info.corp_code) }}">{{ info.corp_name }} 기업 화면</a>
+      {% if standalone and (is_admin or not login_required) %}<a class="muted" href="{{ url_for('report.view', corp_code=info.corp_code) }}">이 회사 보고서 새로 만들기</a>{% endif %}
+    </div>
+    <h1 class="page-title">{{ title }}</h1>
     <p class="muted small">재무·공시·동종업계·거시경제·뉴스를 모아 AI가 쓴 초안입니다. 계산과 경보·업황 판정은 코드가 했고,
       AI는 근거를 문장으로 옮기고 분야별 리스크 수준을 근거와 함께 평가했습니다. 여신 판단을 대신하지 않습니다.</p>
   </div>
   {% if record %}
-  <button type="button" class="btn btn-primary btn-print" onclick="window.print()">보고서 인쇄</button>
+  <div class="head-actions">
+    {% if can_edit %}
+    <a class="btn" href="{{ url_for('report.detail', report_id=record.id, edit=1) }}#opinion">Edit</a>
+    <form method="post" action="{{ url_for('report.delete_report', report_id=record.id) }}" class="inline"
+          onsubmit="return confirm('{{ title }}({{ record.finished_at }} 작성)를 삭제할까요? 되돌릴 수 없습니다.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger">삭제</button>
+    </form>
+    {% endif %}
+    <button type="button" class="btn btn-primary btn-print" onclick="window.print()">보고서 인쇄</button>
+  </div>
   {% endif %}
 </div>
 
@@ -61,8 +75,8 @@
 {% if record %}
 {% set v = record.verification %}
 <div class="print-cover print-only">
-  <div class="print-title">{{ report_name }}</div>
-  <div class="print-company">{{ info.corp_name }}{% if info.stock_code %} ({{ info.stock_code }}){% endif %}</div>
+  <div class="print-title">{{ title }}</div>
+  <div class="print-company">{{ report_name }}{% if info.stock_code %} · 종목코드 {{ info.stock_code }}{% endif %}</div>
   <div class="print-meta">작성 {{ record.finished_at }}{% if record.created_by %} · {{ record.created_by }}{% endif %} ·
     {% if record.mode == 'demo' %}예시 보고서{% else %}분석 모드 {{ modes[record.mode].label if record.mode in modes else record.mode }}{% endif %} ·
     이 사이트의 위험 등급 {{ grade.label }} · 출력 {{ today }}</div>
@@ -122,7 +136,7 @@
           <td><span class="level level-{{ {'높음': 'high', '보통': 'mid', '낮음': 'low'}.get(r.level, 'na') }}">{{ r.level }}</span></td>
           <td><span class="sentence-text">{{ r.reason }}</span>
             <span class="chips">{% for e in r.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
-            {% if not r.check.ok %}<div class="fail-reason">검증 실패: {{ (r.check.code_reasons + ([r.check.ai_reason] if r.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>{% endif %}
+            {% if not r.check.ok %}<div class="fail-reason">검증 실패: {{ ((r.check.code_reasons or []) + ([r.check.ai_reason] if r.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>{% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -134,8 +148,25 @@
     {% include "_sentences.html" %}
     {% endfor %}
 
-    <h2 class="memo-section">최종 의견 <span class="count">심사역 작성란 — AI는 쓰지 않습니다</span></h2>
-    <div class="opinion-box"></div>
+    <h2 class="memo-section" id="opinion">최종 의견 <span class="count">심사역 작성란 — AI는 쓰지 않습니다</span>
+      {% if can_edit and not editing %}<a class="btn btn-sm no-print" href="{{ url_for('report.detail', report_id=record.id, edit=1) }}#opinion">Edit</a>{% endif %}</h2>
+    {% if editing %}
+    <form method="post" action="{{ url_for('report.save_opinion', report_id=record.id) }}" class="opinion-form no-print">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <textarea name="final_opinion" rows="10" maxlength="{{ max_opinion }}" autofocus
+                placeholder="예) 재무 안정성 약화와 계속기업 불확실성을 고려해 신규 여신은 담보 보강 후 검토 필요...">{{ record.final_opinion or '' }}</textarea>
+      <div class="opinion-actions">
+        <span class="muted tiny">최대 {{ '{:,}'.format(max_opinion) }}자 · 비워서 저장하면 의견이 지워집니다</span>
+        <a class="btn" href="{{ url_for('report.detail', report_id=record.id) }}#opinion">취소</a>
+        <button type="submit" class="btn btn-primary">저장</button>
+      </div>
+    </form>
+    {% elif record.final_opinion %}
+    <div class="opinion-box opinion-text">{{ record.final_opinion }}</div>
+    <p class="muted tiny">최종 수정 {{ record.opinion_updated_at }}{% if record.opinion_updated_by %} · {{ record.opinion_updated_by }}{% endif %}</p>
+    {% else %}
+    <div class="opinion-box">{% if can_edit %}<span class="muted small no-print">아직 작성하지 않았습니다. Edit 버튼으로 언제든지 쓸 수 있습니다.</span>{% endif %}</div>
+    {% endif %}
 
     <h2 class="memo-section">부록 A. 동종업계 비교 <span class="count">현재 기준</span></h2>
     {% include "_industry.html" %}

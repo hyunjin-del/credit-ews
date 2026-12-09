@@ -20,6 +20,11 @@ from .financials import ITEM_LABELS, RATIO_LABELS, format_number
 from .news_sources import TRUSTED_SOURCES, allowed_domains, source_for
 
 REPORT_NAME = "기업리스크 보고서"
+
+
+def report_title(corp_name: str) -> str:
+    """보고서 이름은 '기업명 리스크 보고서'로 통일합니다."""
+    return f"{corp_name} 리스크 보고서"
 USD_TO_KRW = 1350  # 기획서와 같은 환율 가정
 
 # 100만 토큰당 (입력, 출력) 달러 — 2026년 12월 Claude API 가격표 기준(기획서와 동일)
@@ -618,7 +623,7 @@ def to_markdown(record: dict) -> str:
     blocks_by_id = {b["id"]: b for b in record["evidence"]}
     status = {row["index"]: row for row in verification["sentences"]}
     mode = MODES.get(record["mode"], {}).get("label", "예시" if record["mode"] == "demo" else record["mode"])
-    lines = [f"# {REPORT_NAME} — {record['corp_name']}", "",
+    lines = [f"# {report_title(record['corp_name'])}", "",
              f"- 작성: {record['finished_at'] or record['created_at']} · 분석 모드: {mode}"
              + (f" · 작성자: {record['created_by']}" if record.get("created_by") else ""),
              f"- 문장 검증률: {fmt_rate(verification['sentence_passed'], verification['sentence_total'])} · "
@@ -632,7 +637,11 @@ def to_markdown(record: dict) -> str:
         mark = "" if status.get(sentence["index"], {}).get("ok") else " ⚠ 검증 실패"
         lines.append(f"- {sentence['text']} [{', '.join(sentence['evidence'])}]{mark}")
         used += sentence["evidence"]
-    lines += ["", "## 최종 의견 (심사역 작성)", "", "(비워 둠)", "", "## 출처", ""]
+    opinion = (record.get("final_opinion") or "").strip()
+    lines += ["", "## 최종 의견 (심사역 작성)", "", opinion or "(비워 둠)"]
+    if opinion and record.get("opinion_updated_at"):
+        lines += ["", f"_최종 수정: {record['opinion_updated_at']} · {record.get('opinion_updated_by') or ''}_"]
+    lines += ["", "## 출처", ""]
     for block_id in dict.fromkeys(used):
         block = blocks_by_id.get(block_id)
         if block:

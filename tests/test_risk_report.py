@@ -332,7 +332,7 @@ def test_admin_generates_report_and_can_print(tmp_path, fake_client):
     md = admin.get(f"/company/{CORP}/report/{record['id']}.md")
     text = md.get_data(as_text=True)
     assert md.status_code == 200 and "attachment" in md.headers["Content-Disposition"]
-    assert "# 기업리스크 보고서 — 테스트전자" in text and "## 분야별 리스크 수준" in text and "⚠ 검증 실패" in text
+    assert "# 테스트전자 리스크 보고서" in text and "## 분야별 리스크 수준" in text and "⚠ 검증 실패" in text
 
 
 def test_members_can_view_but_not_generate(tmp_path, fake_client):
@@ -504,3 +504,118 @@ def test_old_reports_show_relative_dates_as_calendar_dates(tmp_path, fake_client
     expected = (date.fromisoformat(created) - timedelta(days=2)).isoformat()
     page = app.test_client().get(f"/company/{CORP}/report").get_data(as_text=True)
     assert f"날짜: {expected}" in page and "2 days ago" not in page
+
+
+# ---------------------------------------------------------------- 보고서 목록·최종 의견·삭제
+def make_reports(app, names):
+    """이름이 다른 회사 보고서를 순서대로 저장(가짜 시계로 등록 시각을 1초씩 늘림)."""
+    store = app.extensions["report_store"]
+    clock = [1000.0]
+    store.clock = lambda: clock[0]
+    ids = []
+    for name in names:
+        clock[0] += 1
+        rid = store.start(CORP, name, "precise", "boss", "s", [])
+        report = rr.normalize_report({"summary": [{"text": "요약", "evidence": ["G-위험등급"]}],
+                                      "ratings": [{"area": "재무", "level": "높음", "reason": "r", "evidence": []}]})
+        store.finish(rid, report, [{"id": "G-위험등급", "kind": "등급", "title": "등급", "lines": []}],
+                     {"sentences": [], "sentence_total": 4, "sentence_passed": 3, "numbers_total": 0,
+                      "numbers_matched": 0, "ai_used": True}, {"queries": []}, [], 0.5)
+        ids.append(rid)
+    return ids
+
+
+def test_report_list_sorting_and_titles(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
+    make_reports(app, ["하늘상사", "가람전자", "나래식품"])
+    admin = signed_in(app)
+    assert '<a class="navlink" href="/reports">기업리스크 보고서</a>' in admin.get("/").get_data(as_text=True)
+
+    def titles(sort=None):
+        page = admin.get("/reports" + (f"?sort={sort}" if sort else "")).get_data(as_text=True)
+        return [t for t in ("하늘상사 리스크 보고서", "가람전자 리스크 보고서", "나래식품 리스크 보고서") if t in page], page
+
+    _, page = titles()
+    assert page.index("나래식품 리스크 보고서") < page.index("가람전자 리스크 보고서") < page.index("하늘상사 리스크 보고서")
+    _, page = titles("oldest")
+    assert page.index("하늘상사") < page.index("가람전자") < page.index("나래식품")
+    _, page = titles("name")
+    assert page.index("가람전자") < page.index("나래식품") < page.index("하늘상사")
+    assert "이름순(가나다)" in page and "75%" in page and "재무 높음" in page and "비어 있음" in page and "$0.50" in page
+    assert titles("weird")[1].index("나래식품") < titles("weird")[1].index("하늘상사")  # 모르는 값은 최근순
+
+
+def test_opinion_edit_and_print(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
+    fake_with_report(app)
+    admin = signed_in(app)
+    post(admin, f"/company/{CORP}/report", {"mode": "basic"})
+    rid = app.extensions["report_store"].latest_done(CORP)["id"]
+
+    page = admin.get(f"/reports/{rid}").get_data(as_text=True)
+    assert "테스트전자 리스크 보고서" in page and ">Edit<" in page and ">삭제<" in page and "보고서 목록" in page
+    assert "보고서 생성" not in page  # 목록에서 연 화면에는 생성 패널 없음
+    editing = admin.get(f"/reports/{rid}?edit=1").get_data(as_text=True)
+    assert 'name="final_opinion"' in editing and ">저장<" in editing and ">취소<" in editing
+
+    res = post(admin, f"/reports/{rid}/opinion", {"final_opinion": "담보 보강 후 재검토 필요.\r\n둘째 줄"})
+    assert res.status_code == 302 and res.headers["Location"].endswith(f"/reports/{rid}#opinion")
+    page = admin.get(f"/reports/{rid}").get_data(as_text=True)
+    assert "담보 보강 후 재검토 필요.\n둘째 줄" in page and "최종 수정" in page and "boss" in page
+    assert "작성함" in admin.get("/reports").get_data(as_text=True)
+    md = admin.get(f"/company/{CORP}/report/{rid}.md").get_data(as_text=True)
+    assert "담보 보강 후 재검토 필요." in md
+
+    post(admin, f"/reports/{rid}/opinion", {"final_opinion": "x" * 5001})
+    assert "5,000자까지" in admin.get(f"/reports/{rid}").get_data(as_text=True)
+    post(admin, f"/reports/{rid}/opinion", {"final_opinion": "   "})
+    assert app.extensions["report_store"].get(rid)["final_opinion"] is None
+
+
+def test_delete_keeps_cost_for_budget(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
+    rid = make_reports(app, ["가람전자"])[0]
+    store = app.extensions["report_store"]
+    month = store.get(rid)["created_at"][:7]
+    admin = signed_in(app)
+    res = post(admin, f"/reports/{rid}/delete")
+    assert res.status_code == 302 and res.headers["Location"].endswith("/reports")
+    assert "삭제했습니다" in admin.get("/reports").get_data(as_text=True)
+    assert "가람전자 리스크 보고서" not in admin.get("/reports").get_data(as_text=True)
+    assert admin.get(f"/reports/{rid}").status_code == 404
+    assert store.month_cost(month) == 0.5  # 쓴 비용은 이번 달 예산 계산에 남음
+    assert store.get(rid)["report"] is None and store.history(CORP) == []
+    assert post(admin, f"/reports/{rid}/delete").status_code == 404
+
+
+def test_members_see_list_but_cannot_edit_or_delete(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
+    rid = make_reports(app, ["가람전자"])[0]
+    store = app.extensions["user_store"]
+    store.create("member1", generate_password_hash("member-pass1"), "회원")
+    store.set_status("member1", "approved", "boss")
+    member = signed_in(app, "member1", "member-pass1")
+    page = member.get("/reports").get_data(as_text=True)
+    assert "가람전자 리스크 보고서" in page and "$0.50" not in page
+    detail = member.get(f"/reports/{rid}?edit=1").get_data(as_text=True)
+    assert ">Edit<" not in detail and ">삭제<" not in detail and 'name="final_opinion"' not in detail
+    assert post(member, f"/reports/{rid}/opinion", {"final_opinion": "x"}).status_code == 403
+    assert post(member, f"/reports/{rid}/delete").status_code == 403
+    assert app.test_client().get("/reports").status_code == 302  # 로그인 전에는 로그인 화면으로
+
+
+def test_running_report_cannot_be_deleted(tmp_path, fake_client):
+    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
+    store = app.extensions["report_store"]
+    rid = store.start(CORP, "테스트전자", "precise", "boss", "s", [])
+    assert store.delete(rid) is False and store.get(rid)["status"] == "running"
+    assert signed_in(app).get(f"/reports/{rid}").status_code == 404
+
+
+def test_demo_report_list(demo_app):
+    client = demo_app.test_client()
+    page = client.get("/reports?sort=name").get_data(as_text=True)
+    assert page.index("새벽건설(가상) 리스크 보고서") < page.index("푸른식품(가상) 리스크 보고서") < page.index("한빛정밀(가상) 리스크 보고서")
+    assert "/company/99000002/report" in page
+    report = client.get("/company/99000002/report").get_data(as_text=True)
+    assert "새벽건설(가상) 리스크 보고서" in report and ">Edit<" not in report

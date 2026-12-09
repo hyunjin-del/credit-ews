@@ -21,6 +21,9 @@
       <input type="search" name="q" placeholder="회사명 또는 종목코드" value="{{ query or '' }}" aria-label="회사 검색">
     </form>
     {% endif %}
+    {% if signed_in %}
+    <a class="navlink" href="{{ url_for('report.report_list') }}">기업리스크 보고서</a>
+    {% endif %}
     {% if current_user %}
     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
