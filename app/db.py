@@ -71,6 +71,11 @@ class Database:
             )
 
     # ---------- 회사 고유번호 ----------
+    def cache_delete_prefix(self, prefix: str) -> None:
+        """이 글자로 시작하는 저장분을 지웁니다(새 보고서가 나와 다시 받아야 할 때)."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM api_cache WHERE substr(cache_key, 1, ?) = ?", (len(prefix), prefix))
+
     def replace_corps(self, corps: list[dict]) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM corps")

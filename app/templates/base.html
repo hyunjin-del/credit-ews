@@ -65,6 +65,12 @@
           <span class="side-label">관심기업</span>
           <span class="side-count" id="watch-count" {% if not n_watch %}hidden{% endif %}>{{ n_watch }}</span>
         </a>
+        {% set n_alert = monitor_unseen() %}
+        <a class="side-link {% if ep.startswith('monitor.') %}active{% endif %}" href="{{ url_for('monitor.feed') }}" title="경보 피드">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+          <span class="side-label">경보 피드</span>
+          <span class="side-count side-count-alert" id="alert-count" {% if not n_alert %}hidden{% endif %}>{{ n_alert }}</span>
+        </a>
         <a class="side-link {% if ep.startswith('report.') and ep not in ('report.data_admin', 'report.start_industry_map') %}active{% endif %}" href="{{ url_for('report.report_list') }}" title="기업리스크 보고서">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4M9.5 12h6M9.5 15.5h6"/></svg>
           <span class="side-label">기업리스크 보고서</span>

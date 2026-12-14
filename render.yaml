@@ -26,5 +26,7 @@ services:
         sync: false
       - key: ECOS_API_KEY       # 한국은행 ECOS 키(ecos.bok.or.kr, 무료). 넣으면 거시경제 지표 표시
         sync: false
+      - key: MONITOR_TOKEN      # 관심기업 매일 아침 자동 점검용 비밀 토큰(GitHub 저장소 Secrets의 MONITOR_TOKEN과 같은 값)
+        sync: false
       - key: AI_MONTHLY_BUDGET_USD  # 한 달 AI 비용 상한(달러). 넘으면 보고서 생성을 막음
         value: "10"

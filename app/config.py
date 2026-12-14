@@ -54,6 +54,9 @@ class Config:
     AI_MONTHLY_BUDGET_USD = float(os.getenv("AI_MONTHLY_BUDGET_USD", "10") or 10)
     # 한국은행 ECOS 키(ecos.bok.or.kr, 무료). 비우면 거시경제 지표를 건너뜁니다.
     ECOS_API_KEY = os.getenv("ECOS_API_KEY", "").strip()
+    # ---------- 관심기업 모니터링 ----------
+    # 매일 아침 GitHub Actions가 /monitor/scheduled 를 부를 때 쓰는 비밀 토큰. 비우면 자동 점검 주소를 닫습니다.
+    MONITOR_TOKEN = os.getenv("MONITOR_TOKEN", "").strip()
     PERMANENT_SESSION_LIFETIME = timedelta(hours=12)  # 12시간 지나면 다시 로그인
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

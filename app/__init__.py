@@ -22,10 +22,11 @@ def create_app(overrides: dict | None = None) -> Flask:
         # Render는 앞단 프록시를 거쳐 들어오므로, 실제 접속 주소·https 여부를 프록시 정보에서 읽습니다.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
-    from . import auth, report_routes, watchlist
+    from . import auth, monitor, report_routes, watchlist
     auth.init_app(app)
     report_routes.init_app(app)
     watchlist.init_app(app)
+    monitor.init_app(app)
 
     from .routes import bp
     app.register_blueprint(bp)

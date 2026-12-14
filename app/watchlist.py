@@ -48,6 +48,12 @@ class WatchStore:
         rows, _ = self._run("SELECT corp_code FROM watchlist WHERE owner = %s", (owner,))
         return {r["corp_code"] for r in rows}
 
+    def all_corps(self) -> list[dict]:
+        """누군가의 관심기업에 담긴 회사 전부(같은 회사는 한 번만). 모니터링 대상."""
+        rows, _ = self._run("SELECT corp_code, MIN(corp_name) AS corp_name FROM watchlist GROUP BY corp_code "
+                            "ORDER BY corp_code")
+        return rows
+
     def count(self, owner: str) -> int:
         rows, _ = self._run("SELECT COUNT(*) AS n FROM watchlist WHERE owner = %s", (owner,))
         return int(rows[0]["n"])

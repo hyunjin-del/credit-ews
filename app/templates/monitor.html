@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}경보 피드 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<div class="list-head">
+  <div>
+    <h1 class="page-title">경보 피드</h1>
+    <p class="muted">관심기업을 매일 다시 점검해 <b>바뀐 것만</b> 모아 보여 줍니다.
+      {% if show_all %}지금은 <b>모든 사람의 관심기업</b> 알림을 보고 있습니다.{% else %}내 관심기업 {{ n_watch }}곳의 알림입니다.{% endif %}</p>
+  </div>
+  {% if is_admin %}
+  <div class="sort-buttons">
+    <a class="btn {% if not show_all %}btn-primary{% endif %}" href="{{ url_for('monitor.feed') }}">내 관심기업</a>
+    <a class="btn {% if show_all %}btn-primary{% endif %}" href="{{ url_for('monitor.feed', all=1) }}">전체</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if error %}<div class="alert">경보 피드를 불러오지 못했습니다. {{ error }}</div>{% endif %}
+
+<section class="card run-bar">
+  <div class="run-status">
+    {% if running %}
+      <span class="run-dot run-dot-running"></span><b>점검 중</b> · {{ running.checked }}/{{ running.total }}곳 ({{ running.started_at }} 시작)
+    {% elif last %}
+      <span class="run-dot run-dot-{{ last.status }}"></span><b>마지막 점검</b> {{ last.finished_at or last.started_at }}
+      · {{ last.trigger_by }} · {{ last.checked }}/{{ last.total }}곳 · 알림 {{ last.events }}건
+      {% if last.status == 'failed' %}<div class="feed-detail">실패: {{ last.error }}</div>{% endif %}
+      {% if last.errors %}<div class="feed-detail">자료를 받지 못한 회사 {{ last.errors|length }}곳: {{ last.errors[:3]|join(' / ') }}{% if last.errors|length > 3 %} …{% endif %}</div>{% endif %}
+    {% else %}
+      <span class="run-dot"></span>아직 점검한 적이 없습니다.
+    {% endif %}
+    <div class="muted tiny">{% if scheduled %}매일 아침 7시쯤 자동으로 점검합니다(GitHub Actions).{% else %}자동 점검이 아직 설정되지 않았습니다(MONITOR_TOKEN). 관리자가 '지금 점검'을 눌러 점검할 수 있습니다.{% endif %}
+      처음 점검하는 회사는 기준 상태만 저장하고, 다음 점검부터 바뀐 것을 알립니다.</div>
+  </div>
+  {% if is_admin or not login_required %}
+  <form method="post" action="{{ url_for('monitor.run_now') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit" {% if running %}disabled{% endif %}>{{ '점검 중…' if running else '지금 점검' }}</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if days %}
+<section class="card">
+  {% for day, items in days.items() %}
+  <h2 class="feed-day">{{ day }}</h2>
+  <ul class="feed">
+    {% for e in items %}
+    {% set kind = kinds.get(e.kind, (e.kind, 'bad')) %}
+    <li class="feed-item {% if e.unseen %}unseen{% endif %}">
+      <div>
+        <span class="feed-kind feed-kind-{{ kind[1] }}">{{ kind[0] }}</span>
+        <div class="feed-time">{{ e.created_at[11:] }}{% if e.unseen %} · <span class="new-dot">새 알림</span>{% endif %}</div>
+      </div>
+      <div>
+        <div class="feed-head">
+          <a class="feed-corp" href="{{ url_for('main.company', corp_code=e.corp_code) }}">{{ e.corp_name }}</a>
+          <span class="feed-title">{{ e.title }}</span>
+        </div>
+        {% if e.rule_id %}<div class="feed-change">{{ e.before_status }} → <b>{{ e.after_status }}</b></div>{% endif %}
+        {% if e.detail %}<div class="feed-detail">{{ e.detail }}</div>{% endif %}
+        {% if e.filings %}
+        <ul class="feed-filings">
+          {% for f in e.filings %}<li>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</section>
+{% elif not error %}
+<section class="card">
+  <p class="muted">아직 알림이 없습니다.
+    {% if not n_watch and not show_all %}먼저 <a href="{{ url_for('main.index') }}">기업을 검색</a>해 별(★)로 관심기업에 담으세요.
+    {% else %}점검에서 등급이나 경보가 바뀐 회사가 생기면 여기에 쌓입니다.{% endif %}</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">무엇을 알리나</h2>
+  <ul class="method">
+    <li><b>신규 경보 · 경보 악화</b>: 조기경보 항목이 정상에서 주의·경고로, 또는 주의에서 경고로 바뀜</li>
+    <li><b>경보 완화 · 해소</b>: 경고에서 주의로, 또는 주의·경고에서 정상으로 바뀜</li>
+    <li><b>근거 공시 추가</b>: 같은 경보가 이어지는 중에 그 근거가 되는 공시가 새로 나옴(예: 소송 공시가 한 건 더)</li>
+    <li><b>등급 악화 · 개선</b>: 위험 등급(정상·관심·주의·위험)이 바뀜</li>
+    <li>같은 경보는 한 번만 알립니다. 자료를 받지 못해 '확인 불가'가 된 항목은 해소로 보지 않습니다.</li>
+    <li>새 사업보고서·분기보고서·감사보고서가 나오면 재무제표와 감사의견을 다시 받아 계산합니다.</li>
+  </ul>
+</section>
+{% endblock %}

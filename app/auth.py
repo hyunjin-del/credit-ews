@@ -32,7 +32,9 @@ LOCK_SECONDS = 10 * 60      # 이 시간(10분) 동안 로그인을 막습니다
 SIGNUPS_PER_HOUR = 3        # 같은 접속 주소에서 1시간에 보낼 수 있는 가입 신청 수
 _HASH_PREFIXES = ("scrypt:", "pbkdf2:")
 _DUMMY_HASH = generate_password_hash("dummy-password-for-timing")
-_OPEN_ENDPOINTS = {"auth.login", "auth.signup", "static"}
+# 로그인 대신 비밀 토큰으로 확인하는 주소(매일 아침 자동 점검). 화면 폼이 아니라서 CSRF 확인도 하지 않습니다.
+_TOKEN_ENDPOINTS = {"monitor.scheduled"}
+_OPEN_ENDPOINTS = {"auth.login", "auth.signup", "static", *_TOKEN_ENDPOINTS}
 USERNAME_RE = re.compile(r"^[a-z0-9_]{4,20}$")
 STORE_DOWN = "회원 정보 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 
@@ -149,7 +151,7 @@ def _check_csrf():
 
 def before_each_request():
     """모든 요청 전에 실행됩니다."""
-    if request.method == "POST":
+    if request.method == "POST" and request.endpoint not in _TOKEN_ENDPOINTS:
         _check_csrf()
     if not current_app.config["LOGIN_REQUIRED"] or request.endpoint in _OPEN_ENDPOINTS:
         return None
