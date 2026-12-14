@@ -7,23 +7,29 @@
   <title>{% block title %}기업 여신 조기경보 대시보드{% endblock %}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    /* 왼쪽 메뉴를 접어 둔 상태를 기억했다가, 화면이 그려지기 전에 적용합니다(깜빡임 방지). */
+    try {
+      var side = localStorage.getItem("side");
+      if (side === "collapsed" || (side === null && window.innerWidth < 900)) {
+        document.documentElement.classList.add("side-collapsed");
+      }
+    } catch (e) {}
+  </script>
   {% block head %}{% endblock %}
 </head>
 <body>
   {% set signed_in = current_user or not login_required %}
+  {% set ep = request.endpoint or '' %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('main.index') }}">
       <span class="brand-mark">EWS</span>
-      <span>기업 여신 조기경보 대시보드</span>
+      <span class="brand-name">기업 여신 조기경보 대시보드</span>
     </a>
     {% if signed_in %}
     <form class="topsearch" action="{{ url_for('main.index') }}" method="get">
       <input type="search" name="q" placeholder="회사명 또는 종목코드" value="{{ query or '' }}" aria-label="회사 검색">
     </form>
-    {% endif %}
-    {% if signed_in %}
-    <a class="navlink" href="{{ url_for('report.report_list') }}">기업리스크 보고서</a>
-    <a class="navlink" href="{{ url_for('main.backtest_page') }}">등급 검증</a>
     {% endif %}
     {% if current_user %}
     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">
@@ -38,26 +44,64 @@
     {% endif %}
   </header>
 
-  {% if demo_mode and signed_in %}
-  <div class="demo-banner">
-    <strong>데모 모드</strong> — <b>가상 회사 샘플 데이터</b>로 실행 중입니다. 실제 회사 정보가 아닙니다.
-    검색창에 <a href="{{ url_for('main.index', q='가상') }}">가상</a>을 입력하면 예시 회사 3곳(정상·관심·위험)을 볼 수 있습니다.
+  <div class="shell">
+    {% if signed_in %}
+    {% set n_watch = watch_count() %}
+    <aside class="sidenav no-print" aria-label="사이트 메뉴">
+      <div class="side-head">
+        <span class="side-title">메뉴</span>
+        <button type="button" class="side-toggle" id="side-toggle" aria-controls="side-links" aria-expanded="true"
+                aria-label="메뉴 접기" title="메뉴 접기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>
+        </button>
+      </div>
+      <nav class="side-links" id="side-links">
+        <a class="side-link {% if ep in ('main.index', 'main.company') %}active{% endif %}" href="{{ url_for('main.index') }}" title="기업 검색">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <span class="side-label">기업 검색</span>
+        </a>
+        <a class="side-link {% if ep.startswith('watch.') %}active{% endif %}" href="{{ url_for('watch.watchlist') }}" title="관심기업">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.86-4.25 4.15 1 5.84L12 16.9l-5.25 2.75 1-5.84L3.5 9.66l5.9-.86z"/></svg>
+          <span class="side-label">관심기업</span>
+          <span class="side-count" id="watch-count" {% if not n_watch %}hidden{% endif %}>{{ n_watch }}</span>
+        </a>
+        <a class="side-link {% if ep.startswith('report.') and ep not in ('report.data_admin', 'report.start_industry_map') %}active{% endif %}" href="{{ url_for('report.report_list') }}" title="기업리스크 보고서">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4M9.5 12h6M9.5 15.5h6"/></svg>
+          <span class="side-label">기업리스크 보고서</span>
+        </a>
+        <a class="side-link {% if ep.startswith('main.backtest') %}active{% endif %}" href="{{ url_for('main.backtest_page') }}" title="등급 검증">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h15"/><path d="M7 16v-4M12 16V8M17 16v-7"/></svg>
+          <span class="side-label">등급 검증</span>
+        </a>
+      </nav>
+    </aside>
+    {% endif %}
+
+    <div class="main-col">
+      {% if demo_mode and signed_in %}
+      <div class="demo-banner">
+        <strong>데모 모드</strong> — <b>가상 회사 샘플 데이터</b>로 실행 중입니다. 실제 회사 정보가 아닙니다.
+        검색창에 <a href="{{ url_for('main.index', q='가상') }}">가상</a>을 입력하면 예시 회사 3곳(정상·관심·위험)을 볼 수 있습니다.
+      </div>
+      {% endif %}
+
+      <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        공개정보(DART 전자공시) 기반 참고용 도구이며, 여신·투자 판단을 대신하지 않습니다.
+        {% if repo_url %}<br><a href="{{ repo_url }}" target="_blank" rel="noopener">GitHub에서 코드 보기</a>{% endif %}
+      </footer>
+    </div>
   </div>
-  {% endif %}
-
-  <main class="container">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}
-    <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
-    {% endfor %}
-    {% endwith %}
-    {% block content %}{% endblock %}
-  </main>
-
-  <footer class="footer">
-    공개정보(DART 전자공시) 기반 참고용 도구이며, 여신·투자 판단을 대신하지 않습니다.
-    {% if repo_url %}<br><a href="{{ repo_url }}" target="_blank" rel="noopener">GitHub에서 코드 보기</a>{% endif %}
-  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

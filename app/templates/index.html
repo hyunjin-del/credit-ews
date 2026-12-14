@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% block content %}
 <section class="hero">
   <h1>회사 이름 하나로 재무와 공시를 한눈에</h1>
@@ -31,6 +32,7 @@
   <ul class="results">
     {% for r in results %}
     <li>
+      {{ star(r.corp_code, r.corp_name, r.corp_code in watched, request.full_path) }}
       <a href="{{ url_for('main.company', corp_code=r.corp_code) }}">
         <span class="name">{{ r.corp_name }}</span>
         {% if r.stock_code %}<span class="tag tag-listed">상장 {{ r.stock_code }}</span>{% else %}<span class="tag">비상장</span>{% endif %}

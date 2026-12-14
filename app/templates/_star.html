@@ -1,0 +1,14 @@
+{# 관심기업 별 버튼. 쓰는 법: {% from "_star.html" import star with context %} → {{ star(코드, 이름, 담겼는지, 돌아올 주소) }} #}
+{% macro star(corp_code, corp_name, on, next_url, size='') %}
+<form class="star-form" method="post" action="{{ url_for('watch.toggle', corp_code=corp_code) }}"
+      data-corp="{{ corp_code }}" data-name="{{ corp_name }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="{{ 'remove' if on else 'add' }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <button type="submit" class="star{% if size %} {{ size }}{% endif %}{% if on %} on{% endif %}" aria-pressed="{{ 'true' if on else 'false' }}"
+          title="{{ '관심기업에서 빼기' if on else '관심기업에 담기' }}"
+          aria-label="{{ corp_name }} {{ '관심기업에서 빼기' if on else '관심기업에 담기' }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.86-4.25 4.15 1 5.84L12 16.9l-5.25 2.75 1-5.84L3.5 9.66l5.9-.86z"/></svg>
+  </button>
+</form>
+{% endmacro %}

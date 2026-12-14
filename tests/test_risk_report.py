@@ -529,7 +529,7 @@ def test_report_list_sorting_and_titles(tmp_path, fake_client):
     app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
     make_reports(app, ["하늘상사", "가람전자", "나래식품"])
     admin = signed_in(app)
-    assert '<a class="navlink" href="/reports">기업리스크 보고서</a>' in admin.get("/").get_data(as_text=True)
+    assert 'href="/reports" title="기업리스크 보고서"' in admin.get("/").get_data(as_text=True)
 
     def titles(sort=None):
         page = admin.get("/reports" + (f"?sort={sort}" if sort else "")).get_data(as_text=True)

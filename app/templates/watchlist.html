@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_star.html" import star with context %}
+{% block title %}관심기업 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<div class="list-head">
+  <div>
+    <h1 class="page-title">관심기업</h1>
+    <p class="muted">별(★)을 눌러 담은 회사 {{ items|length }}곳 · 나만 보는 목록입니다(최대 {{ max_items }}곳).</p>
+  </div>
+  {% if items %}
+  <div class="sort-buttons" role="group" aria-label="정렬">
+    {% for key, label in sorts.items() %}
+    <a class="btn {% if key == sort %}btn-primary{% endif %}" href="{{ url_for('watch.watchlist', sort=key) }}"
+       {% if key == sort %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% if error %}<div class="alert">관심기업을 불러오지 못했습니다. {{ error }}</div>{% endif %}
+
+{% if items %}
+<section class="card">
+  <div class="table-scroll">
+  <table class="table watch-table">
+    <thead>
+      <tr><th class="star-col"><span class="sr-only">관심</span></th><th>회사</th><th>최근 확인한 위험 등급</th><th>등급 변화</th><th>담은 날</th></tr>
+    </thead>
+    <tbody>
+    {% for w in items %}
+      <tr data-watch-row>
+        <td class="star-col">{{ star(w.corp_code, w.corp_name, true, request.full_path) }}</td>
+        <td><a class="report-link" href="{{ url_for('main.company', corp_code=w.corp_code) }}">{{ w.corp_name }}</a>
+          <div class="muted tiny">{% if w.stock_code %}종목코드 {{ w.stock_code }}{% else %}비상장{% endif %} · 고유번호 {{ w.corp_code }}</div></td>
+        <td class="nowrap">
+          {% if w.grade_label %}
+          <span class="grade-dot grade-dot-{{ w.grade_level }}"></span><b>{{ w.grade_label }}</b>
+          <div class="muted tiny">{{ w.grade_checked_at }} 확인</div>
+          {% else %}
+          <span class="muted small">아직 확인 전 — <a href="{{ url_for('main.company', corp_code=w.corp_code) }}">기업 화면 열기</a></span>
+          {% endif %}
+        </td>
+        <td class="nowrap">
+          {% if w.prev_grade_label %}
+          {% set up = w.grade_level > w.prev_grade_level %}
+          <span class="change {{ 'change-up' if up else 'change-down' }}">{{ w.prev_grade_label }} → {{ w.grade_label }} {{ '▲' if up else '▼' }}</span>
+          <div class="muted tiny">{{ w.grade_changed_at }}</div>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td class="nowrap muted small">{{ w.added_at[:10] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="notes">위험 등급은 누군가 그 회사의 기업 화면을 열 때마다 새로 계산해 저장합니다. 최신 등급이 필요하면 회사 이름을 눌러 기업 화면을 여세요.
+    별을 다시 누르면 목록에서 빠집니다(새로고침 전까지는 흐리게 남아 있어 다시 담을 수 있습니다).</p>
+</section>
+{% elif not error %}
+<section class="card empty-watch">
+  <div class="empty-star" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.86-4.25 4.15 1 5.84L12 16.9l-5.25 2.75 1-5.84L3.5 9.66l5.9-.86z"/></svg></div>
+  <h2 class="card-title">아직 담은 회사가 없습니다</h2>
+  <p class="muted">기업을 검색한 뒤 회사 이름 옆의 별을 누르면 여기에 모입니다.</p>
+  <a class="btn btn-primary" href="{{ url_for('main.index') }}">기업 검색하러 가기</a>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,11 +1,15 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% set info = data.info %}
 {% block title %}{{ info.corp_name }} — 기업 여신 조기경보 대시보드{% endblock %}
 {% block content %}
 
 <section class="company-head">
   <div>
-    <h1>{{ info.corp_name }}</h1>
+    <div class="title-row">
+      <h1>{{ info.corp_name }}</h1>
+      {{ star(info.corp_code, info.corp_name, watched, url_for('main.company', corp_code=info.corp_code), 'star-lg') }}
+    </div>
     <div class="tags">
       <span class="tag {% if info.corp_cls in ['Y','K','N'] %}tag-listed{% endif %}">{{ data.market }}</span>
       {% if info.stock_code %}<span class="tag">종목코드 {{ info.stock_code }}</span>{% endif %}

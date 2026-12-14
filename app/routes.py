@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, render_template, request, send_file
 
-from . import backtest
+from . import backtest, watchlist
 from .risk_report import rate
 from .charts import ratio_chart
 from .dart_client import DartError, NoDataError, viewer_url
@@ -42,7 +42,8 @@ def index():
             results = _service().search(query)
         except DartError as exc:
             error = f"회사 목록을 불러오지 못했습니다: {exc}"
-    return render_template("index.html", query=query, results=results, error=error)
+    watched = watchlist.watched_codes() if results else set()
+    return render_template("index.html", query=query, results=results, error=error, watched=watched)
 
 
 @bp.route("/company/<corp_code>")
@@ -89,8 +90,10 @@ def company(corp_code: str):
             pass
 
     bt = backtest.current(current_app.config)
+    watchlist.note_grade(corp_code, data["grade"])  # 관심기업 목록의 '최근 확인 등급'을 새로
     return render_template(
         "company.html",
+        watched=corp_code in watchlist.watched_codes(),
         data=data,
         backtest=bt,
         grade_bt=backtest.grade_rate(bt, data["grade"]["label"]),
