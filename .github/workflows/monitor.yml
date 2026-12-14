@@ -1,0 +1,39 @@
+# 관심기업 모니터링: 매일 아침 사이트에 "점검 시작"을 요청합니다.
+# - 공개 저장소의 GitHub Actions(기본 실행기)는 무료입니다.
+# - 필요한 설정: 저장소 Settings → Secrets and variables → Actions → New repository secret
+#   이름 MONITOR_TOKEN, 값은 Render Environment의 MONITOR_TOKEN과 같은 값
+# - Render 무료 서버는 잠들어 있다가 첫 요청에 약 1분 걸려 깨어나므로 몇 번 다시 시도합니다.
+name: 관심기업 매일 점검
+
+on:
+  schedule:
+    - cron: "7 22 * * *"   # 매일 22:07 UTC = 한국 시각 07:07 (GitHub 사정으로 몇십 분 늦을 수 있음)
+  workflow_dispatch: {}     # Actions 화면에서 'Run workflow'로 직접 실행도 가능
+
+permissions: {}
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 사이트 깨우고 점검 시작
+        env:
+          SITE_URL: https://credit-ews.onrender.com
+          MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
+        run: |
+          if [ -z "$MONITOR_TOKEN" ]; then
+            echo "MONITOR_TOKEN 시크릿이 없습니다. 저장소 Settings → Secrets and variables → Actions 에 넣어 주세요."
+            exit 1
+          fi
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o out.json -w "%{http_code}" --max-time 120 -X POST \
+              -H "Authorization: Bearer $MONITOR_TOKEN" "$SITE_URL/monitor/scheduled" || echo 000)
+            echo "시도 $i: HTTP $code"
+            if [ "$code" = "202" ] || [ "$code" = "200" ]; then cat out.json; echo; exit 0; fi
+            if [ "$code" = "403" ] || [ "$code" = "404" ]; then
+              echo "토큰이 맞지 않거나(403) 사이트에 MONITOR_TOKEN이 없습니다(404)."; exit 1
+            fi
+            sleep 30
+          done
+          echo "사이트가 응답하지 않습니다."; exit 1
