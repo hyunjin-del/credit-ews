@@ -125,6 +125,15 @@ class DartClient:
                 break
         return filings
 
+    def list_all_filings_page(self, begin: str, end: str, pblntf_ty: str, page: int) -> dict:
+        """회사를 정하지 않고 기간(최대 3개월) 안의 모든 공시를 한 쪽(100건)씩 받습니다. 백테스트용.
+        돌려주는 값: {"list": [...], "total_page": n}"""
+        try:
+            return self._get_json("list.json", bgn_de=begin, end_de=end, pblntf_ty=pblntf_ty,
+                                  page_no=page, page_count=100)
+        except NoDataError:
+            return {"list": [], "total_page": 0}
+
     # ---------- 4. 재무제표 ----------
     def get_financial_statements(self, corp_code: str, year: int, report: str = "annual", fs_div: str = "CFS") -> list[dict]:
         """단일회사 전체 재무제표.

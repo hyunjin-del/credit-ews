@@ -1,0 +1,686 @@
+diff --git a/README.md b/README.md
+index 6317494..81cf512 100644
+--- a/README.md
++++ b/README.md
+@@ -215,6 +215,10 @@ ecos.bok.or.kr 에서 무료 인증키를 받아 `ECOS_API_KEY`에 넣으면 표
+ - **분석 모드**: 기본(Sonnet 5.5 검색 4회 → Opus 5.5 작성) · 정밀(Opus 5.5 검색 6회 → 작성 → 검증, 기본값) · 최고(Opus 5.5 검색 8회 → Fable 5.2 작성·검증)
+ - 만들기 전 모드별 **예상 비용**, 만든 뒤 API 응답으로 계산한 **실제 비용**(검색 1회 $0.01 포함)을 보여 줍니다.
+ - 한 달 비용 상한(`AI_MONTHLY_BUDGET_USD`, 기본 $10)을 넘으면 생성을 막습니다.
++- **보고서 목록**: 위쪽 메뉴 **기업리스크 보고서**에서 그동안 만든 보고서를 모아 봅니다. 최근 등록순·오래된 등록순·이름순(가나다) 정렬.
++  보고서 이름은 '기업명 리스크 보고서'로 통일합니다.
++- **최종 의견 Edit**: 보고서를 열고 **Edit**를 누르면 최종 의견란을 언제든지 쓰고 고칠 수 있습니다(관리자만, 최대 5,000자, 인쇄·마크다운에도 들어감).
++- **삭제**: 보고서 내용은 지우되, 쓴 비용 기록은 이번 달 예산 계산을 위해 남겨 둡니다(관리자만).
+ - **보고서 인쇄** 버튼: A4 인쇄용 레이아웃(표지 정보·검증률·부록·출처 링크)으로 바로 출력, 인쇄 창에서 'PDF로 저장'도 가능. 마크다운 내려받기도 지원.
+ - 데모 모드에서는 Claude를 부르지 않고 가상 회사 3곳의 **예시 보고서**(가상 기사·예시 거시지표)를 보여 줍니다.
+ 
+@@ -223,13 +227,13 @@ Render Environment에 `ANTHROPIC_API_KEY` 추가(내 컴퓨터는 `.env`). 키
+ 
+ ## 테스트 실행
+ 
+-코드가 제대로 동작하는지 자동으로 확인하는 테스트 179개가 들어 있습니다. 인터넷 없이 돌아갑니다.
++코드가 제대로 동작하는지 자동으로 확인하는 테스트 185개가 들어 있습니다. 인터넷 없이 돌아갑니다.
+ 
+ ```
+ python -m pytest
+ ```
+ 
+-`179 passed` 가 나오면 정상입니다.
++`185 passed` 가 나오면 정상입니다.
+ 
+ ---
+ 
+diff --git a/app/report_routes.py b/app/report_routes.py
+index 313ec99..00b2dc4 100644
+--- a/app/report_routes.py
++++ b/app/report_routes.py
+@@ -16,7 +16,7 @@ from . import risk_report as rr
+ from .auth import current_user, is_admin
+ from .dart_client import DartError, NoDataError
+ from .ksic import division_name
+-from .report_store import FAILED, ReportStore
++from .report_store import FAILED, MAX_OPINION, ReportStore
+ from .user_store import UserStoreError
+ 
+ bp = Blueprint("report", __name__)
+@@ -128,6 +128,11 @@ def _view_model(record: dict) -> dict:
+ 
+ @bp.route("/company/<corp_code>/report")
+ def view(corp_code: str):
++    return _render_report(corp_code, request.args.get("id"))
++
++
++def _render_report(corp_code: str, report_id: str | None = None, standalone: bool = False, edit: bool = False):
++    """보고서 화면. standalone=True는 보고서 목록에서 연 화면(생성 패널·작성 기록 없이 보고서만)."""
+     overview = _overview(corp_code)
+     today = date.today()
+     comparison, macro = comparison_for(overview), macro_now()
+@@ -140,30 +145,124 @@ def view(corp_code: str):
+         if demo:
+             record = _demo_record(overview, comparison, macro)
+         else:
+-            wanted = request.args.get("id")
+-            record = store.get(wanted) if wanted else store.latest_done(corp_code)
+-            if record and record["corp_code"] != corp_code:
++            record = store.get(report_id) if report_id else store.latest_done(corp_code)
++            if record and (record["corp_code"] != corp_code or record["status"] != "done"):
+                 record = None
+-            running = store.running(corp_code)
+-            history = store.history(corp_code)
+-            if can_manage():
+-                month_cost = store.month_cost(today.strftime("%Y-%m"))
++            if not standalone:
++                running = store.running(corp_code)
++                history = store.history(corp_code)
++                if can_manage():
++                    month_cost = store.month_cost(today.strftime("%Y-%m"))
+     except UserStoreError:
+         log.exception("보고서 조회 실패")
+         store_error = "보고서 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
++    if standalone and not record:
++        abort(404)
+ 
+     has_report = bool(record and record.get("report"))
+     estimates = rr.estimate(base_blocks(overview, comparison, macro), overview["info"]["corp_name"], today.isoformat())
++    can_edit = bool(has_report and can_manage() and record.get("id") != "demo")
+     return render_template(
+         "report.html", info=overview["info"], grade=overview["grade"], comparison=comparison, macro=macro,
+         record=record if has_report else None, view=_view_model(record) if has_report else None,
+-        running=running, history=history,
++        running=running, history=history, standalone=standalone, can_edit=can_edit, editing=edit and can_edit,
+         latest_failed=history[0] if history and history[0]["status"] == FAILED else None,
+-        store_error=store_error, demo=demo, can_generate=can_manage() and not demo, api_ready=_client() is not None,
++        store_error=store_error, demo=demo, can_generate=can_manage() and not demo and not standalone,
++        api_ready=_client() is not None,
+         persistent=store.persistent, modes=rr.MODES, default_mode=rr.DEFAULT_MODE, estimates=estimates, krw=rr.krw,
+         model_labels=rr.MODEL_LABELS, month_cost=month_cost, budget=current_app.config["AI_MONTHLY_BUDGET_USD"],
+         outdated=bool(has_report and record.get("id") != "demo" and not _same_data(record.get("data_as_of"), signature)),
+-        errors=overview["errors"], report_name=rr.REPORT_NAME, today=today.isoformat())
++        errors=overview["errors"], report_name=rr.REPORT_NAME, title=rr.report_title(overview["info"]["corp_name"]),
++        max_opinion=MAX_OPINION, today=today.isoformat())
++
++
++# ---------------------------------------------------------------- 보고서 목록·최종 의견·삭제
++SORTS = {"recent": "최근 등록순", "oldest": "오래된 등록순", "name": "이름순(가나다)"}
++
++
++@bp.route("/reports")
++def report_list():
++    sort = request.args.get("sort", "recent")
++    if sort not in SORTS:
++        sort = "recent"
++    demo = current_app.config["DEMO_MODE"]
++    items, store_error = [], None
++    if demo:
++        from .demo_data import CORPS, DEMO_REPORTS
++        names = {c["corp_code"]: c["corp_name"] for c in CORPS}
++        for i, corp in enumerate(DEMO_REPORTS):
++            items.append({"id": "demo", "corp_code": corp, "corp_name": names.get(corp, corp), "created_at": "예시",
++                          "mode": "demo", "order": i, "rate": 100, "ratings": DEMO_REPORTS[corp]["ratings"],
++                          "has_opinion": False, "url": url_for("report.view", corp_code=corp)})
++        if sort == "name":
++            items.sort(key=lambda r: r["corp_name"])
++        elif sort == "oldest":
++            items.reverse()
++    else:
++        try:
++            for r in _store().list_reports(sort):
++                v = r.get("verification") or {}
++                items.append({**r, "rate": rr.rate(v.get("sentence_passed", 0), v.get("sentence_total", 0)),
++                              "ratings": (r.get("report") or {}).get("ratings", []),
++                              "has_opinion": bool((r.get("final_opinion") or "").strip()),
++                              "url": url_for("report.detail", report_id=r["id"])})
++        except UserStoreError:
++            log.exception("보고서 목록 조회 실패")
++            store_error = "보고서 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
++    for item in items:
++        item["title"] = rr.report_title(item["corp_name"])
++    return render_template("report_list.html", items=items, sort=sort, sorts=SORTS, demo=demo,
++                           store_error=store_error, modes=rr.MODES, can_manage=can_manage(), krw=rr.krw)
++
++
++def _record_or_404(report_id: str) -> dict:
++    try:
++        record = _store().get(report_id)
++    except UserStoreError:
++        abort(503)
++    if not record or record["status"] != "done":
++        abort(404)
++    return record
++
++
++@bp.route("/reports/<report_id>")
++def detail(report_id: str):
++    if current_app.config["DEMO_MODE"]:
++        abort(404)
++    record = _record_or_404(report_id)
++    return _render_report(record["corp_code"], report_id, standalone=True, edit=request.args.get("edit") == "1")
++
++
++@bp.route("/reports/<report_id>/opinion", methods=["POST"])
++def save_opinion(report_id: str):
++    if not can_manage():
++        abort(403)
++    _record_or_404(report_id)
++    text = request.form.get("final_opinion", "").replace("\r\n", "\n")
++    if len(text) > MAX_OPINION:
++        flash(f"최종 의견은 {MAX_OPINION:,}자까지 쓸 수 있습니다. 지금 {len(text):,}자입니다.", "error")
++        return redirect(url_for("report.detail", report_id=report_id, edit=1) + "#opinion")
++    try:
++        _store().update_opinion(report_id, text, current_user() or "로컬")
++    except UserStoreError:
++        flash("저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error")
++        return redirect(url_for("report.detail", report_id=report_id, edit=1) + "#opinion")
++    flash("최종 의견을 저장했습니다." if text.strip() else "최종 의견을 비웠습니다.", "ok")
++    return redirect(url_for("report.detail", report_id=report_id) + "#opinion")
++
++
++@bp.route("/reports/<report_id>/delete", methods=["POST"])
++def delete_report(report_id: str):
++    if not can_manage():
++        abort(403)
++    record = _record_or_404(report_id)
++    try:
++        _store().delete(report_id)
++    except UserStoreError:
++        flash("삭제하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error")
++        return redirect(url_for("report.detail", report_id=report_id))
++    flash(f"'{rr.report_title(record['corp_name'])}'({record['finished_at']} 작성)를 삭제했습니다.", "ok")
++    return redirect(url_for("report.report_list"))
+ 
+ 
+ @bp.route("/company/<corp_code>/report", methods=["POST"])
+diff --git a/app/report_store.py b/app/report_store.py
+index eff9a68..1b4fdf6 100644
+--- a/app/report_store.py
++++ b/app/report_store.py
+@@ -6,9 +6,9 @@ import json
+ import time
+ import uuid
+ 
+-from .user_store import UserStore, now_text
++from .user_store import SqliteBackend, UserStore, UserStoreError, now_text
+ 
+-RUNNING, DONE, FAILED = "running", "done", "failed"
++RUNNING, DONE, FAILED, DELETED = "running", "done", "failed", "deleted"
+ STALE_SECONDS = 20 * 60  # 이 시간이 지나도 '작성 중'이면 서버가 재시작된 것으로 보고 실패 처리
+ 
+ SCHEMA = """
+@@ -29,10 +29,17 @@ CREATE TABLE IF NOT EXISTS risk_reports (
+     verification_json TEXT,
+     stages_json       TEXT,
+     cost_usd          DOUBLE PRECISION NOT NULL DEFAULT 0,
+-    error             TEXT
++    error             TEXT,
++    final_opinion     TEXT,
++    opinion_updated_at TEXT,
++    opinion_updated_by TEXT
+ )
+ """
+ 
++# 이미 만들어진 표(예전 버전)에 나중에 추가한 칸. 없으면 추가하고, 있으면 그냥 넘어갑니다.
++ADDED_COLUMNS = ["final_opinion TEXT", "opinion_updated_at TEXT", "opinion_updated_by TEXT"]
++MAX_OPINION = 5000  # 최종 의견 최대 글자 수
++
+ _JSON_FIELDS = {"evidence_json": "evidence", "report_json": "report", "verification_json": "verification",
+                 "stages_json": "stages", "research_json": "research"}
+ 
+@@ -61,9 +68,19 @@ class ReportStore:
+     def _run(self, sql, params=()):
+         if not self._ready:
+             self.users._run(SCHEMA)
++            self._add_missing_columns()
+             self._ready = True
+         return self.users._run(sql, params)
+ 
++    def _add_missing_columns(self):
++        sqlite = isinstance(self.users.backend, SqliteBackend)
++        for column in ADDED_COLUMNS:
++            sql = f"ALTER TABLE risk_reports ADD COLUMN {'' if sqlite else 'IF NOT EXISTS '}{column}"
++            try:
++                self.users._run(sql)
++            except UserStoreError:
++                pass  # SQLite: 이미 있는 칸
++
+     # ---------- 쓰기 ----------
+     def start(self, corp_code, corp_name, mode, created_by, data_as_of, evidence) -> str:
+         report_id = uuid.uuid4().hex
+@@ -102,8 +119,8 @@ class ReportStore:
+ 
+     def history(self, corp_code, limit=10) -> list[dict]:
+         self._expire_stale(corp_code)
+-        rows, _ = self._run("SELECT * FROM risk_reports WHERE corp_code = %s ORDER BY started_epoch DESC LIMIT %s",
+-                            (corp_code, limit))
++        rows, _ = self._run("SELECT * FROM risk_reports WHERE corp_code = %s AND status != %s "
++                            "ORDER BY started_epoch DESC LIMIT %s", (corp_code, DELETED, limit))
+         return [_decode(r) for r in rows]
+ 
+     def latest_done(self, corp_code) -> dict | None:
+@@ -117,6 +134,34 @@ class ReportStore:
+                             "ORDER BY started_epoch DESC LIMIT 1", (corp_code, RUNNING))
+         return _decode(rows[0]) if rows else None
+ 
++    def list_reports(self, sort: str = "recent") -> list[dict]:
++        """완성된 보고서 목록(가벼운 정보만). sort: recent(최근 등록순) / oldest(오래된 등록순) / name(기업명 가나다순)"""
++        rows, _ = self._run(
++            "SELECT id, corp_code, corp_name, mode, created_by, created_at, finished_at, started_epoch, cost_usd, "
++            "verification_json, report_json, final_opinion, opinion_updated_at FROM risk_reports WHERE status = %s",
++            (DONE,))
++        records = [_decode(r) for r in rows]
++        for r in records:
++            r["started_epoch"] = float(r.get("started_epoch") or 0)
++        records.sort(key=lambda r: r["started_epoch"], reverse=(sort != "oldest"))
++        if sort == "name":
++            records.sort(key=lambda r: r["corp_name"])  # 같은 기업은 최근 것이 먼저(안정 정렬)
++        return records
++
++    def update_opinion(self, report_id, text: str, updated_by: str) -> bool:
++        _, n = self._run("UPDATE risk_reports SET final_opinion = %s, opinion_updated_at = %s, opinion_updated_by = %s "
++                         "WHERE id = %s AND status = %s",
++                         (text[:MAX_OPINION] if text.strip() else None, now_text(), updated_by, report_id, DONE))
++        return n == 1
++
++    def delete(self, report_id) -> bool:
++        """보고서 내용을 지웁니다. 쓴 비용은 이번 달 예산 계산에 남아야 하므로 비용 기록 한 줄만 남깁니다."""
++        _, n = self._run(
++            "UPDATE risk_reports SET status = %s, evidence_json = %s, report_json = NULL, research_json = NULL, "
++            "verification_json = NULL, final_opinion = NULL WHERE id = %s AND status != %s AND status != %s",
++            (DELETED, "[]", report_id, RUNNING, DELETED))
++        return n == 1
++
+     def month_cost(self, month: str) -> float:
+         """month 예: '2026-12'. 그달에 쓴 AI 비용(달러, 실패한 호출 포함)."""
+         rows, _ = self._run("SELECT COALESCE(SUM(cost_usd), 0) AS total FROM risk_reports WHERE created_at LIKE %s",
+diff --git a/app/risk_report.py b/app/risk_report.py
+index 0b4a2ed..8c9328b 100644
+--- a/app/risk_report.py
++++ b/app/risk_report.py
+@@ -20,6 +20,11 @@ from .financials import ITEM_LABELS, RATIO_LABELS, format_number
+ from .news_sources import TRUSTED_SOURCES, allowed_domains, source_for
+ 
+ REPORT_NAME = "기업리스크 보고서"
++
++
++def report_title(corp_name: str) -> str:
++    """보고서 이름은 '기업명 리스크 보고서'로 통일합니다."""
++    return f"{corp_name} 리스크 보고서"
+ USD_TO_KRW = 1350  # 기획서와 같은 환율 가정
+ 
+ # 100만 토큰당 (입력, 출력) 달러 — 2026년 12월 Claude API 가격표 기준(기획서와 동일)
+@@ -618,7 +623,7 @@ def to_markdown(record: dict) -> str:
+     blocks_by_id = {b["id"]: b for b in record["evidence"]}
+     status = {row["index"]: row for row in verification["sentences"]}
+     mode = MODES.get(record["mode"], {}).get("label", "예시" if record["mode"] == "demo" else record["mode"])
+-    lines = [f"# {REPORT_NAME} — {record['corp_name']}", "",
++    lines = [f"# {report_title(record['corp_name'])}", "",
+              f"- 작성: {record['finished_at'] or record['created_at']} · 분석 모드: {mode}"
+              + (f" · 작성자: {record['created_by']}" if record.get("created_by") else ""),
+              f"- 문장 검증률: {fmt_rate(verification['sentence_passed'], verification['sentence_total'])} · "
+@@ -632,7 +637,11 @@ def to_markdown(record: dict) -> str:
+         mark = "" if status.get(sentence["index"], {}).get("ok") else " ⚠ 검증 실패"
+         lines.append(f"- {sentence['text']} [{', '.join(sentence['evidence'])}]{mark}")
+         used += sentence["evidence"]
+-    lines += ["", "## 최종 의견 (심사역 작성)", "", "(비워 둠)", "", "## 출처", ""]
++    opinion = (record.get("final_opinion") or "").strip()
++    lines += ["", "## 최종 의견 (심사역 작성)", "", opinion or "(비워 둠)"]
++    if opinion and record.get("opinion_updated_at"):
++        lines += ["", f"_최종 수정: {record['opinion_updated_at']} · {record.get('opinion_updated_by') or ''}_"]
++    lines += ["", "## 출처", ""]
+     for block_id in dict.fromkeys(used):
+         block = blocks_by_id.get(block_id)
+         if block:
+diff --git a/app/static/style.css b/app/static/style.css
+index c56e8d2..85436f9 100644
+--- a/app/static/style.css
++++ b/app/static/style.css
+@@ -158,7 +158,7 @@ a:hover { text-decoration: underline; }
+ 
+ /* 페이지 바로가기 메뉴와 공시 목록 접기 */
+ html { scroll-behavior: smooth; }
+-#risk, #industry, #rules, #report, #macro, #finance, #filings { scroll-margin-top: 64px; }
++#risk, #industry, #rules, #report, #macro, #finance, #filings, #opinion { scroll-margin-top: 80px; }
+ .pagenav {
+   position: sticky; top: 0; z-index: 5; display: flex; gap: 6px;
+   margin: 0 0 16px; padding: 8px 0; background: var(--bg);
+@@ -181,7 +181,7 @@ html { scroll-behavior: smooth; }
+ /* 로그인 */
+ .topsearch { margin-left: auto; }
+ .userbox { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 14px; color: #d1d5db; }
+-.topsearch + .userbox { margin-left: 0; }
++.topsearch + .userbox, .navlink + .userbox { margin-left: 16px; }
+ .userbox button {
+   padding: 6px 12px; border: 1px solid #374151; border-radius: 8px; background: #1f2937;
+   color: #fff; font: inherit; cursor: pointer;
+@@ -306,6 +306,25 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
+ .ev-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--accent); }
+ .ev-title { font-weight: 600; margin: 2px 0 4px; }
+ .ev-line { color: #374151; }
++/* 보고서 목록·최종 의견 */
++.navlink { color: #fff; font-weight: 600; font-size: 14px; margin-left: 16px; white-space: nowrap; }
++.navlink:hover { text-decoration: underline; }
++.topsearch + .navlink { margin-left: 16px; }
++.list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
++.sort-buttons { display: flex; gap: 6px; }
++.report-list td { vertical-align: middle; }
++.report-link { font-weight: 700; }
++.level-sm { font-size: 11px; padding: 2px 6px; margin-right: 3px; }
++.crumbs { display: flex; gap: 14px; flex-wrap: wrap; }
++.head-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
++.head-actions .btn { white-space: nowrap; }
++.btn-sm { padding: 3px 10px; font-size: 12px; margin-left: 8px; vertical-align: 2px; }
++.opinion-text { white-space: pre-wrap; padding: 14px 16px; line-height: 1.7; min-height: 0; }
++.opinion-form textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; line-height: 1.7; resize: vertical; }
++.opinion-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
++.opinion-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
++.opinion-actions .muted { margin-right: auto; }
++
+ .report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+ .btn-print { padding: 10px 18px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+ .ratings-table { margin-bottom: 4px; }
+@@ -343,6 +362,7 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
+   .table th, .table td { padding: 4px 6px; }
+   .ratings-table tr, .industry-table tr, .issues li, .sources li { break-inside: avoid; }
+   .opinion-box { min-height: 45mm; border: 1px solid #999; }
++  .opinion-text { min-height: 0; padding: 4mm; }
+   a { color: #111; text-decoration: none; }
+   .issues a::after, .sources a::after { content: " (" attr(href) ")"; font-size: 7.5pt; color: #555; word-break: break-all; }
+ }
+diff --git a/app/templates/_sentences.html b/app/templates/_sentences.html
+index 4437696..9f3c090 100644
+--- a/app/templates/_sentences.html
++++ b/app/templates/_sentences.html
+@@ -6,7 +6,7 @@
+     <span class="sentence-text">{{ s.text }}</span>
+     <span class="chips">{% for e in s.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
+     {% if not s.check.ok %}
+-    <div class="fail-reason">검증 실패: {{ (s.check.code_reasons + ([s.check.ai_reason] if s.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>
++    <div class="fail-reason">검증 실패: {{ ((s.check.code_reasons or []) + ([s.check.ai_reason] if s.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>
+     {% endif %}
+   </li>
+   {% endfor %}
+diff --git a/app/templates/base.html b/app/templates/base.html
+index 7e3ada3..a76bc42 100644
+--- a/app/templates/base.html
++++ b/app/templates/base.html
+@@ -21,6 +21,9 @@
+       <input type="search" name="q" placeholder="회사명 또는 종목코드" value="{{ query or '' }}" aria-label="회사 검색">
+     </form>
+     {% endif %}
++    {% if signed_in %}
++    <a class="navlink" href="{{ url_for('report.report_list') }}">기업리스크 보고서</a>
++    {% endif %}
+     {% if current_user %}
+     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">
+       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+diff --git a/app/templates/report.html b/app/templates/report.html
+index 526070a..00a1daf 100644
+--- a/app/templates/report.html
++++ b/app/templates/report.html
+@@ -1,16 +1,30 @@
+ {% extends "base.html" %}
+-{% block title %}{{ report_name }} · {{ info.corp_name }}{% endblock %}
++{% block title %}{{ title }}{% endblock %}
+ {% block head %}{% if running %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+ {% block content %}
+ <div class="report-head no-print">
+   <div>
+-    <a class="muted small" href="{{ url_for('main.company', corp_code=info.corp_code) }}">← {{ info.corp_name }} 기업 화면</a>
+-    <h1 class="page-title">{{ report_name }}</h1>
++    <div class="crumbs small">
++      <a class="muted" href="{{ url_for('report.report_list') }}">← 보고서 목록</a>
++      <a class="muted" href="{{ url_for('main.company', corp_code=info.corp_code) }}">{{ info.corp_name }} 기업 화면</a>
++      {% if standalone and (is_admin or not login_required) %}<a class="muted" href="{{ url_for('report.view', corp_code=info.corp_code) }}">이 회사 보고서 새로 만들기</a>{% endif %}
++    </div>
++    <h1 class="page-title">{{ title }}</h1>
+     <p class="muted small">재무·공시·동종업계·거시경제·뉴스를 모아 AI가 쓴 초안입니다. 계산과 경보·업황 판정은 코드가 했고,
+       AI는 근거를 문장으로 옮기고 분야별 리스크 수준을 근거와 함께 평가했습니다. 여신 판단을 대신하지 않습니다.</p>
+   </div>
+   {% if record %}
+-  <button type="button" class="btn btn-primary btn-print" onclick="window.print()">보고서 인쇄</button>
++  <div class="head-actions">
++    {% if can_edit %}
++    <a class="btn" href="{{ url_for('report.detail', report_id=record.id, edit=1) }}#opinion">Edit</a>
++    <form method="post" action="{{ url_for('report.delete_report', report_id=record.id) }}" class="inline"
++          onsubmit="return confirm('{{ title }}({{ record.finished_at }} 작성)를 삭제할까요? 되돌릴 수 없습니다.')">
++      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
++      <button type="submit" class="btn btn-danger">삭제</button>
++    </form>
++    {% endif %}
++    <button type="button" class="btn btn-primary btn-print" onclick="window.print()">보고서 인쇄</button>
++  </div>
+   {% endif %}
+ </div>
+ 
+@@ -61,8 +75,8 @@
+ {% if record %}
+ {% set v = record.verification %}
+ <div class="print-cover print-only">
+-  <div class="print-title">{{ report_name }}</div>
+-  <div class="print-company">{{ info.corp_name }}{% if info.stock_code %} ({{ info.stock_code }}){% endif %}</div>
++  <div class="print-title">{{ title }}</div>
++  <div class="print-company">{{ report_name }}{% if info.stock_code %} · 종목코드 {{ info.stock_code }}{% endif %}</div>
+   <div class="print-meta">작성 {{ record.finished_at }}{% if record.created_by %} · {{ record.created_by }}{% endif %} ·
+     {% if record.mode == 'demo' %}예시 보고서{% else %}분석 모드 {{ modes[record.mode].label if record.mode in modes else record.mode }}{% endif %} ·
+     이 사이트의 위험 등급 {{ grade.label }} · 출력 {{ today }}</div>
+@@ -122,7 +136,7 @@
+           <td><span class="level level-{{ {'높음': 'high', '보통': 'mid', '낮음': 'low'}.get(r.level, 'na') }}">{{ r.level }}</span></td>
+           <td><span class="sentence-text">{{ r.reason }}</span>
+             <span class="chips">{% for e in r.evidence %}<a class="chip" href="#ev-{{ e }}">{{ e }}</a>{% endfor %}</span>
+-            {% if not r.check.ok %}<div class="fail-reason">검증 실패: {{ (r.check.code_reasons + ([r.check.ai_reason] if r.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>{% endif %}
++            {% if not r.check.ok %}<div class="fail-reason">검증 실패: {{ ((r.check.code_reasons or []) + ([r.check.ai_reason] if r.check.ai_verdict == 'fail' else []))|join(' / ') }}</div>{% endif %}
+           </td>
+         </tr>
+       {% endfor %}
+@@ -134,8 +148,25 @@
+     {% include "_sentences.html" %}
+     {% endfor %}
+ 
+-    <h2 class="memo-section">최종 의견 <span class="count">심사역 작성란 — AI는 쓰지 않습니다</span></h2>
+-    <div class="opinion-box"></div>
++    <h2 class="memo-section" id="opinion">최종 의견 <span class="count">심사역 작성란 — AI는 쓰지 않습니다</span>
++      {% if can_edit and not editing %}<a class="btn btn-sm no-print" href="{{ url_for('report.detail', report_id=record.id, edit=1) }}#opinion">Edit</a>{% endif %}</h2>
++    {% if editing %}
++    <form method="post" action="{{ url_for('report.save_opinion', report_id=record.id) }}" class="opinion-form no-print">
++      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
++      <textarea name="final_opinion" rows="10" maxlength="{{ max_opinion }}" autofocus
++                placeholder="예) 재무 안정성 약화와 계속기업 불확실성을 고려해 신규 여신은 담보 보강 후 검토 필요...">{{ record.final_opinion or '' }}</textarea>
++      <div class="opinion-actions">
++        <span class="muted tiny">최대 {{ '{:,}'.format(max_opinion) }}자 · 비워서 저장하면 의견이 지워집니다</span>
++        <a class="btn" href="{{ url_for('report.detail', report_id=record.id) }}#opinion">취소</a>
++        <button type="submit" class="btn btn-primary">저장</button>
++      </div>
++    </form>
++    {% elif record.final_opinion %}
++    <div class="opinion-box opinion-text">{{ record.final_opinion }}</div>
++    <p class="muted tiny">최종 수정 {{ record.opinion_updated_at }}{% if record.opinion_updated_by %} · {{ record.opinion_updated_by }}{% endif %}</p>
++    {% else %}
++    <div class="opinion-box">{% if can_edit %}<span class="muted small no-print">아직 작성하지 않았습니다. Edit 버튼으로 언제든지 쓸 수 있습니다.</span>{% endif %}</div>
++    {% endif %}
+ 
+     <h2 class="memo-section">부록 A. 동종업계 비교 <span class="count">현재 기준</span></h2>
+     {% include "_industry.html" %}
+diff --git a/app/templates/report_list.html b/app/templates/report_list.html
+new file mode 100644
+index 0000000..aa250ab
+--- /dev/null
++++ b/app/templates/report_list.html
+@@ -0,0 +1,48 @@
++{% extends "base.html" %}
++{% block title %}기업리스크 보고서 목록 · 기업 여신 조기경보 대시보드{% endblock %}
++{% block content %}
++<div class="list-head">
++  <div>
++    <h1 class="page-title">기업리스크 보고서</h1>
++    <p class="muted">지금까지 만든 보고서 {{ items|length }}건{% if demo %} (데모: 가상 회사 예시 보고서){% endif %}.
++      새 보고서는 기업 화면의 <b>리스크 보고서</b>에서 {% if can_manage %}만들 수 있습니다{% else %}관리자가 만듭니다{% endif %}.</p>
++  </div>
++  <div class="sort-buttons" role="group" aria-label="정렬">
++    {% for key, label in sorts.items() %}
++    <a class="btn {% if key == sort %}btn-primary{% endif %}" href="{{ url_for('report.report_list', sort=key) }}"
++       {% if key == sort %}aria-current="true"{% endif %}>{{ label }}</a>
++    {% endfor %}
++  </div>
++</div>
++
++{% if store_error %}<div class="alert">{{ store_error }}</div>{% endif %}
++
++{% if items %}
++<section class="card report-list-card">
++  <table class="table report-list">
++    <thead>
++      <tr><th>보고서 이름</th><th>작성일</th><th>분야별 리스크 수준</th><th class="num">문장 검증률</th><th>최종 의견</th>
++        {% if can_manage and not demo %}<th class="num">비용</th>{% endif %}</tr>
++    </thead>
++    <tbody>
++    {% for r in items %}
++      <tr>
++        <td><a class="report-link" href="{{ r.url }}">{{ r.title }}</a>
++          <div class="muted tiny">{{ modes[r.mode].label + ' 모드' if r.mode in modes else '예시' }}{% if r.created_by %} · {{ r.created_by }}{% endif %}</div></td>
++        <td class="nowrap">{{ r.finished_at or r.created_at }}</td>
++        <td class="nowrap">
++          {% for g in r.ratings %}<span class="level level-{{ {'높음': 'high', '보통': 'mid', '낮음': 'low'}.get(g.level, 'na') }} level-sm"
++            title="{{ g.area }} {{ g.level }}">{{ g.area[:2] }} {{ g.level }}</span>{% endfor %}
++        </td>
++        <td class="num">{{ r.rate if r.rate is not none else '—' }}%</td>
++        <td>{% if r.has_opinion %}<span class="pos pos-good">작성함</span>{% else %}<span class="muted">비어 있음</span>{% endif %}</td>
++        {% if can_manage and not demo %}<td class="num">${{ '%.2f'|format(r.cost_usd) }}</td>{% endif %}
++      </tr>
++    {% endfor %}
++    </tbody>
++  </table>
++</section>
++{% else %}
++<section class="card"><p class="muted">아직 만든 보고서가 없습니다. 기업을 검색한 뒤 기업 화면의 <b>리스크 보고서</b>에서 만들 수 있습니다.</p></section>
++{% endif %}
++{% endblock %}
+diff --git a/tests/test_risk_report.py b/tests/test_risk_report.py
+index ccf3518..37ebcde 100644
+--- a/tests/test_risk_report.py
++++ b/tests/test_risk_report.py
+@@ -332,7 +332,7 @@ def test_admin_generates_report_and_can_print(tmp_path, fake_client):
+     md = admin.get(f"/company/{CORP}/report/{record['id']}.md")
+     text = md.get_data(as_text=True)
+     assert md.status_code == 200 and "attachment" in md.headers["Content-Disposition"]
+-    assert "# 기업리스크 보고서 — 테스트전자" in text and "## 분야별 리스크 수준" in text and "⚠ 검증 실패" in text
++    assert "# 테스트전자 리스크 보고서" in text and "## 분야별 리스크 수준" in text and "⚠ 검증 실패" in text
+ 
+ 
+ def test_members_can_view_but_not_generate(tmp_path, fake_client):
+@@ -504,3 +504,118 @@ def test_old_reports_show_relative_dates_as_calendar_dates(tmp_path, fake_client
+     expected = (date.fromisoformat(created) - timedelta(days=2)).isoformat()
+     page = app.test_client().get(f"/company/{CORP}/report").get_data(as_text=True)
+     assert f"날짜: {expected}" in page and "2 days ago" not in page
++
++
++# ---------------------------------------------------------------- 보고서 목록·최종 의견·삭제
++def make_reports(app, names):
++    """이름이 다른 회사 보고서를 순서대로 저장(가짜 시계로 등록 시각을 1초씩 늘림)."""
++    store = app.extensions["report_store"]
++    clock = [1000.0]
++    store.clock = lambda: clock[0]
++    ids = []
++    for name in names:
++        clock[0] += 1
++        rid = store.start(CORP, name, "precise", "boss", "s", [])
++        report = rr.normalize_report({"summary": [{"text": "요약", "evidence": ["G-위험등급"]}],
++                                      "ratings": [{"area": "재무", "level": "높음", "reason": "r", "evidence": []}]})
++        store.finish(rid, report, [{"id": "G-위험등급", "kind": "등급", "title": "등급", "lines": []}],
++                     {"sentences": [], "sentence_total": 4, "sentence_passed": 3, "numbers_total": 0,
++                      "numbers_matched": 0, "ai_used": True}, {"queries": []}, [], 0.5)
++        ids.append(rid)
++    return ids
++
++
++def test_report_list_sorting_and_titles(tmp_path, fake_client):
++    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
++    make_reports(app, ["하늘상사", "가람전자", "나래식품"])
++    admin = signed_in(app)
++    assert '<a class="navlink" href="/reports">기업리스크 보고서</a>' in admin.get("/").get_data(as_text=True)
++
++    def titles(sort=None):
++        page = admin.get("/reports" + (f"?sort={sort}" if sort else "")).get_data(as_text=True)
++        return [t for t in ("하늘상사 리스크 보고서", "가람전자 리스크 보고서", "나래식품 리스크 보고서") if t in page], page
++
++    _, page = titles()
++    assert page.index("나래식품 리스크 보고서") < page.index("가람전자 리스크 보고서") < page.index("하늘상사 리스크 보고서")
++    _, page = titles("oldest")
++    assert page.index("하늘상사") < page.index("가람전자") < page.index("나래식품")
++    _, page = titles("name")
++    assert page.index("가람전자") < page.index("나래식품") < page.index("하늘상사")
++    assert "이름순(가나다)" in page and "75%" in page and "재무 높음" in page and "비어 있음" in page and "$0.50" in page
++    assert titles("weird")[1].index("나래식품") < titles("weird")[1].index("하늘상사")  # 모르는 값은 최근순
++
++
++def test_opinion_edit_and_print(tmp_path, fake_client):
++    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
++    fake_with_report(app)
++    admin = signed_in(app)
++    post(admin, f"/company/{CORP}/report", {"mode": "basic"})
++    rid = app.extensions["report_store"].latest_done(CORP)["id"]
++
++    page = admin.get(f"/reports/{rid}").get_data(as_text=True)
++    assert "테스트전자 리스크 보고서" in page and ">Edit<" in page and ">삭제<" in page and "보고서 목록" in page
++    assert "보고서 생성" not in page  # 목록에서 연 화면에는 생성 패널 없음
++    editing = admin.get(f"/reports/{rid}?edit=1").get_data(as_text=True)
++    assert 'name="final_opinion"' in editing and ">저장<" in editing and ">취소<" in editing
++
++    res = post(admin, f"/reports/{rid}/opinion", {"final_opinion": "담보 보강 후 재검토 필요.\r\n둘째 줄"})
++    assert res.status_code == 302 and res.headers["Location"].endswith(f"/reports/{rid}#opinion")
++    page = admin.get(f"/reports/{rid}").get_data(as_text=True)
++    assert "담보 보강 후 재검토 필요.\n둘째 줄" in page and "최종 수정" in page and "boss" in page
++    assert "작성함" in admin.get("/reports").get_data(as_text=True)
++    md = admin.get(f"/company/{CORP}/report/{rid}.md").get_data(as_text=True)
++    assert "담보 보강 후 재검토 필요." in md
++
++    post(admin, f"/reports/{rid}/opinion", {"final_opinion": "x" * 5001})
++    assert "5,000자까지" in admin.get(f"/reports/{rid}").get_data(as_text=True)
++    post(admin, f"/reports/{rid}/opinion", {"final_opinion": "   "})
++    assert app.extensions["report_store"].get(rid)["final_opinion"] is None
++
++
++def test_delete_keeps_cost_for_budget(tmp_path, fake_client):
++    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
++    rid = make_reports(app, ["가람전자"])[0]
++    store = app.extensions["report_store"]
++    month = store.get(rid)["created_at"][:7]
++    admin = signed_in(app)
++    res = post(admin, f"/reports/{rid}/delete")
++    assert res.status_code == 302 and res.headers["Location"].endswith("/reports")
++    assert "삭제했습니다" in admin.get("/reports").get_data(as_text=True)
++    assert "가람전자 리스크 보고서" not in admin.get("/reports").get_data(as_text=True)
++    assert admin.get(f"/reports/{rid}").status_code == 404
++    assert store.month_cost(month) == 0.5  # 쓴 비용은 이번 달 예산 계산에 남음
++    assert store.get(rid)["report"] is None and store.history(CORP) == []
++    assert post(admin, f"/reports/{rid}/delete").status_code == 404
++
++
++def test_members_see_list_but_cannot_edit_or_delete(tmp_path, fake_client):
++    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
++    rid = make_reports(app, ["가람전자"])[0]
++    store = app.extensions["user_store"]
++    store.create("member1", generate_password_hash("member-pass1"), "회원")
++    store.set_status("member1", "approved", "boss")
++    member = signed_in(app, "member1", "member-pass1")
++    page = member.get("/reports").get_data(as_text=True)
++    assert "가람전자 리스크 보고서" in page and "$0.50" not in page
++    detail = member.get(f"/reports/{rid}?edit=1").get_data(as_text=True)
++    assert ">Edit<" not in detail and ">삭제<" not in detail and 'name="final_opinion"' not in detail
++    assert post(member, f"/reports/{rid}/opinion", {"final_opinion": "x"}).status_code == 403
++    assert post(member, f"/reports/{rid}/delete").status_code == 403
++    assert app.test_client().get("/reports").status_code == 302  # 로그인 전에는 로그인 화면으로
++
++
++def test_running_report_cannot_be_deleted(tmp_path, fake_client):
++    app = make_app(tmp_path, fake_client, AI_CLIENT=FakeClaude())
++    store = app.extensions["report_store"]
++    rid = store.start(CORP, "테스트전자", "precise", "boss", "s", [])
++    assert store.delete(rid) is False and store.get(rid)["status"] == "running"
++    assert signed_in(app).get(f"/reports/{rid}").status_code == 404
++
++
++def test_demo_report_list(demo_app):
++    client = demo_app.test_client()
++    page = client.get("/reports?sort=name").get_data(as_text=True)
++    assert page.index("새벽건설(가상) 리스크 보고서") < page.index("푸른식품(가상) 리스크 보고서") < page.index("한빛정밀(가상) 리스크 보고서")
++    assert "/company/99000002/report" in page
++    report = client.get("/company/99000002/report").get_data(as_text=True)
++    assert "새벽건설(가상) 리스크 보고서" in report and ">Edit<" not in report

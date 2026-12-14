@@ -51,6 +51,10 @@
     {% else %}
     <p class="muted small">점수가 붙은 위험 신호가 없습니다.</p>
     {% endif %}
+    {% if grade_bt and grade_bt.default_rate is not none %}
+    <p class="bt-line"><a href="{{ url_for('main.backtest_page') }}">과거 검증: '{{ grade.label }}' 등급 회사의 1년 내 부실 발생률
+      {{ grade_bt.default_rate }}%</a> <span class="muted">(평균 {{ backtest.summary.base_rate }}%{% if backtest.example %} · 예시 숫자{% endif %})</span></p>
+    {% endif %}
     {% if comparison.status == 'ok' %}
     <p class="industry-line"><a href="#industry">업황 {{ comparison.condition }} · {{ comparison.position }}</a></p>
     {% endif %}

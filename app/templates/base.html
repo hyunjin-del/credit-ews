@@ -23,6 +23,7 @@
     {% endif %}
     {% if signed_in %}
     <a class="navlink" href="{{ url_for('report.report_list') }}">기업리스크 보고서</a>
+    <a class="navlink" href="{{ url_for('main.backtest_page') }}">등급 검증</a>
     {% endif %}
     {% if current_user %}
     <form class="userbox" action="{{ url_for('auth.logout') }}" method="post">

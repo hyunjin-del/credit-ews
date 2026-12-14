@@ -135,6 +135,7 @@ def company_blocks(overview: dict) -> list[Block]:
         f"점검한 규칙: {grade.get('checked')}/{grade.get('total_rules')}개",
         "비재무·외부환경 요소는 이 등급 점수에 넣지 않음",
         *[f"주요 근거: {reason}" for reason in grade.get("reasons", [])],
+        *([overview["backtest_note"]] if overview.get("backtest_note") else []),
     ]))
 
     for filing in overview.get("filings", [])[:60]:

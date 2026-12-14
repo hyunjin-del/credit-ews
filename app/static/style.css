@@ -379,3 +379,19 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
   .meta { grid-template-columns: repeat(2, auto); }
   .topsearch { display: none; }
 }
+
+/* ---------- 백테스트 ---------- */
+.grade-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--line); }
+.grade-dot-1 { background: var(--g1); } .grade-dot-2 { background: var(--g2); }
+.grade-dot-3 { background: var(--g3); } .grade-dot-4 { background: var(--g4); }
+.bar-cell { min-width: 220px; white-space: nowrap; }
+.bar { display: inline-block; height: 12px; border-radius: 3px; vertical-align: middle; min-width: 2px; max-width: 75%; }
+.bar-1 { background: var(--g1); } .bar-2 { background: var(--g2); } .bar-3 { background: var(--g3); } .bar-4 { background: var(--g4); }
+.bar-label { margin-left: 8px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bt-kpis .kpi-prev { line-height: 1.45; margin-top: 6px; }
+tr.missed td { background: #fffaf0; }
+.method { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 14px; }
+.method li + li { margin-top: 4px; }
+.code { background: #f4f6f8; border-radius: 8px; padding: 12px 14px; font-size: 13px; overflow-x: auto; }
+.bt-line { font-size: 13px; margin: 8px 0 0; }
+@media (max-width: 720px) { .bar-cell { min-width: 140px; } }

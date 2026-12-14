@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}위험 등급 백테스트 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<div class="list-head">
+  <div>
+    <h1 class="page-title">위험 등급 백테스트 <span class="muted small">과거 검증</span></h1>
+    <p class="muted">이 사이트의 위험 등급을 <b>과거 기준일에 알 수 있던 자료만으로</b> 다시 매긴 뒤,
+      그 뒤 1년 안에 실제로 부실 공시가 나왔는지 맞춰 본 결과입니다.</p>
+  </div>
+  {% if result and not result.example %}
+  <a class="btn" href="{{ url_for('main.backtest_csv') }}">회사별 결과 내려받기(CSV)</a>
+  {% endif %}
+</div>
+
+{% if not result %}
+<section class="card">
+  <h2 class="card-title">아직 백테스트 결과가 없습니다</h2>
+  <p>관리자가 Codespace 터미널에서 아래 명령을 실행한 뒤, 생긴 <code>backtest/</code> 폴더를 Commit → Sync Changes 하면 여기에 결과가 표시됩니다.</p>
+  <pre class="code">python -m app.backtest --quick   # 시험용(약 10분)
+python -m app.backtest           # 전체(약 40~60분)</pre>
+</section>
+{% else %}
+{% set s = result.summary %}
+{% if result.example %}
+<div class="alert">예시 화면입니다. 아래 숫자는 <b>가상 숫자</b>이며 실제 검증 결과가 아닙니다. (데모 모드)</div>
+{% endif %}
+
+<section class="kpis bt-kpis">
+  <div class="kpi"><div class="kpi-label muted">적중률 <span class="tiny">(주의 이상)</span></div>
+    <div class="kpi-value">{{ s.hit_rate_caution }}%</div>
+    <div class="kpi-prev muted">1년 안에 부실 공시를 낸 {{ s.events }}곳 중 기준일에 '주의'·'위험'이던 비율</div></div>
+  <div class="kpi"><div class="kpi-label muted">오경보율 <span class="tiny">(주의 이상)</span></div>
+    <div class="kpi-value">{{ s.false_alarm_caution }}%</div>
+    <div class="kpi-prev muted">부실 공시가 없던 비교 회사 {{ s.controls }}곳 중 '주의'·'위험'이던 비율</div></div>
+  <div class="kpi"><div class="kpi-label muted">변별력 <span class="tiny">(AUC)</span></div>
+    <div class="kpi-value">{{ s.auc if s.auc is not none else '—' }}</div>
+    <div class="kpi-prev muted">0.5 = 동전 던지기, 1.0 = 완벽. 부실 회사의 점수가 비교 회사보다 높을 확률</div></div>
+  <div class="kpi"><div class="kpi-label muted">전체 평균 부실률</div>
+    <div class="kpi-value">{{ s.base_rate }}%</div>
+    <div class="kpi-prev muted">상장사가 1년 안에 부실 공시를 낼 확률(표본 가중 추정)</div></div>
+</section>
+
+<section class="card">
+  <h2 class="card-title">등급별 1년 내 부실 발생률</h2>
+  <table class="table bt-grades">
+    <thead><tr><th>기준일 등급</th><th class="num">부실 회사</th><th class="num">비교 회사</th>
+      <th>1년 내 부실 발생률</th><th class="num">평균 대비</th></tr></thead>
+    <tbody>
+    {% for g in by_grade %}
+      <tr>
+        <th><span class="grade-dot grade-dot-{{ g.level }}"></span>{{ g.grade }}</th>
+        <td class="num">{{ g.events }}곳</td>
+        <td class="num">{{ g.controls }}곳</td>
+        <td class="bar-cell">
+          {% if g.default_rate is not none %}
+          <span class="bar bar-{{ g.level }}" style="width: {{ (g.default_rate / top * 100) if top else 0 }}%"></span>
+          <span class="bar-label">{{ g.default_rate }}%</span>
+          {% else %}<span class="muted">해당 회사 없음</span>{% endif %}
+        </td>
+        <td class="num">{{ g.lift ~ '배' if g.lift is not none else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="notes">등급이 나쁠수록 부실 발생률이 높아지면 등급이 위험을 제대로 가려낸다는 뜻입니다.
+    비교 회사는 무작위 표본이라, 부실 발생률은 표본을 모집단 크기로 되돌려(가중) 계산했습니다.</p>
+</section>
+
+<section class="card">
+  <h2 class="card-title">경보 기준별 성적</h2>
+  <table class="table">
+    <thead><tr><th>경보로 보는 등급</th><th class="num">적중률</th><th class="num">놓친 비율</th><th class="num">오경보율</th></tr></thead>
+    <tbody>
+      <tr><th>'주의' 이상</th><td class="num">{{ s.hit_rate_caution }}%</td>
+        <td class="num">{{ (100 - s.hit_rate_caution)|round(1) if s.hit_rate_caution is not none else '—' }}%</td>
+        <td class="num">{{ s.false_alarm_caution }}%</td></tr>
+      <tr><th>'위험'만</th><td class="num">{{ s.hit_rate_danger }}%</td>
+        <td class="num">{{ (100 - s.hit_rate_danger)|round(1) if s.hit_rate_danger is not none else '—' }}%</td>
+        <td class="num">{{ s.false_alarm_danger }}%</td></tr>
+    </tbody>
+  </table>
+  <p class="notes">경보 기준을 높이면(‘위험’만) 오경보는 줄지만 놓치는 부실이 늘어납니다. 여신 실무에서는 '주의' 이상을 사전 점검 대상으로 보는 쪽을 가정했습니다.</p>
+</section>
+
+<section class="card">
+  <h2 class="card-title">기준일별 표본</h2>
+  <table class="table">
+    <thead><tr><th>기준일</th><th class="num">부실 회사</th><th class="num">비교 회사</th><th class="num">비교 회사 모집단</th></tr></thead>
+    <tbody>
+    {% for c in result.cohorts %}
+      <tr><th>{{ c.date }}</th><td class="num">{{ c.events }}곳</td>
+        <td class="num">{{ c.controls_used }}곳 <span class="muted tiny">(뽑아 본 {{ c.controls_tried or c.controls_used }}곳)</span></td>
+        <td class="num">{{ c.pool }}곳</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set ex = result.excluded %}
+  <p class="notes">뺀 회사: 기준일 전 1년 안에 이미 부실 공시 {{ ex.already_distressed }}곳 · 당시 상장사로 확인 안 됨 {{ ex.unlisted }}곳 ·
+    재무제표 없음(부실 {{ ex.no_financials_event }}곳, 비교 {{ ex.no_financials_control }}곳) ·
+    자료 오류(부실 {{ ex.error_event }}곳, 비교 {{ ex.error_control }}곳)
+    {% if not result.example %}<br>계산한 날: {{ result.generated_at }} · DART 호출 {{ result.dart_calls }}회 · 표본 번호(seed) {{ result.params.seed }}{% endif %}</p>
+</section>
+
+{% if events %}
+<section class="card">
+  <h2 class="card-title">부실 공시 회사의 기준일 등급 <span class="count">{{ events|length }}곳</span></h2>
+  <table class="table">
+    <thead><tr><th>기준일</th><th>회사</th><th>기준일 등급</th><th class="num">점수</th><th>부실 공시</th><th>등급 주요 근거</th></tr></thead>
+    <tbody>
+    {% for r in events %}
+      <tr class="{% if r.level <= 2 %}missed{% endif %}">
+        <td class="nowrap">{{ r.cohort }}</td>
+        <td><a href="{{ url_for('main.company', corp_code=r.corp_code) }}">{{ r.corp_name }}</a></td>
+        <td class="nowrap"><span class="grade-dot grade-dot-{{ r.level }}"></span>{{ r.grade }}{% if r.level <= 2 %} <span class="tag tag-warn">놓침</span>{% endif %}</td>
+        <td class="num">{{ r.score }}</td>
+        <td>{% if r.event_url %}<a href="{{ r.event_url }}" target="_blank" rel="noopener">{{ r.event_title }}</a>{% else %}{{ r.event_title }}{% endif %}
+          <div class="muted tiny">{{ r.event_date[:4] }}-{{ r.event_date[4:6] }}-{{ r.event_date[6:] }}</div></td>
+        <td class="small">{{ r.reasons|join(' / ') if r.reasons else '점수 붙은 신호 없음' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="notes">'놓침'은 기준일에 '정상'·'관심'이었는데 1년 안에 부실 공시가 나온 회사입니다. 어떤 신호를 더하면 잡을 수 있었는지 볼 때 씁니다.</p>
+</section>
+{% endif %}
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">방법과 한계</h2>
+  <ul class="method">
+    <li><b>기준일</b>: 매년 6월 30일. 그해 3월 말까지 나온 사업보고서를 쓸 수 있는 시점입니다.</li>
+    <li><b>부실의 정의</b>: 기준일 다음 1년 안에 DART 주요사항보고서로 {{ outcome }} 공시가 나온 경우
+      (보고서 이름에 {{ keywords|join('·') }} 포함).</li>
+    <li><b>대상</b>: 1년 안에 부실 공시를 낸 상장사 전부 + 그렇지 않은 상장사 무작위 표본. 기준일 전 1년 안에 이미 부실 공시를 낸 회사는 뺐습니다.</li>
+    <li><b>미래 정보 차단</b>: 재무제표는 기준일 직전 사업연도까지, 공시는 기준일 전 12개월만 썼습니다.
+      국세청 휴·폐업 상태는 지금 값이라 쓰지 않았습니다(그래서 실제 화면의 등급보다 규칙 1개가 적습니다).</li>
+    <li><b>한계</b>: 부실 사례 수가 적어 등급별 비율이 크게 흔들릴 수 있습니다.
+      감사의견 거절·상장폐지처럼 회생·부도 공시 없이 끝나는 부실은 결과에 넣지 않았습니다.
+      비교 회사는 지금 상장된 회사에서 뽑아, 그사이 다른 이유로 상장폐지된 회사는 빠집니다.
+      사업보고서를 기준일 뒤에 늦게 낸 회사는 그 보고서가 쓰였을 수 있습니다.</li>
+    <li>이 결과는 공개정보 기반 참고 지표의 성능 점검이며, 은행 신용위험평가 모형의 검증이 아닙니다.</li>
+  </ul>
+</section>
+{% endblock %}

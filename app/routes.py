@@ -2,12 +2,16 @@
 
 - /                 : 검색 화면
 - /company/<코드>    : 기업 상세 화면 (재무 분석 + 공시 목록)
+- /backtest         : 위험 등급 백테스트(과거 검증) 결과
 """
-from flask import Blueprint, current_app, render_template, request
+from pathlib import Path
 
+from flask import Blueprint, abort, current_app, render_template, request, send_file
+
+from . import backtest
 from .risk_report import rate
 from .charts import ratio_chart
-from .dart_client import DartError, NoDataError
+from .dart_client import DartError, NoDataError, viewer_url
 from .user_store import UserStoreError
 from .financials import ITEM_LABELS, RATIO_LABELS, format_krw_eok, format_number
 
@@ -84,9 +88,12 @@ def company(corp_code: str):
         except UserStoreError:
             pass
 
+    bt = backtest.current(current_app.config)
     return render_template(
         "company.html",
         data=data,
+        backtest=bt,
+        grade_bt=backtest.grade_rate(bt, data["grade"]["label"]),
         flagged=flagged,
         analysis=analysis,
         ratio_labels=RATIO_LABELS,
@@ -98,3 +105,31 @@ def company(corp_code: str):
         report_running=report_running,
         rate=rate,
     )
+
+
+# ---------- 위험 등급 백테스트 ----------
+@bp.route("/backtest")
+def backtest_page():
+    result = backtest.current(current_app.config)
+    events, by_grade = [], []
+    if result:
+        events = sorted((r for r in result["rows"] if r["group"] == "event"),
+                        key=lambda r: (r["cohort"], -r["level"], r["corp_name"]))
+        for r in events:
+            r["event_url"] = viewer_url(r["event_rcept_no"]) if r.get("event_rcept_no") else None
+        base = result["summary"]["base_rate"]
+        by_grade = [{**g, "lift": round(g["default_rate"] / base, 1) if g["default_rate"] is not None and base else None}
+                    for g in result["summary"]["by_grade"]]
+    top = max([g["default_rate"] or 0 for g in by_grade] or [0])
+    return render_template("backtest.html", result=result, events=events, by_grade=by_grade, top=top,
+                           keywords=backtest.OUTCOME_KEYWORDS, outcome=backtest.OUTCOME_LABEL)
+
+
+@bp.route("/backtest/companies.csv")
+def backtest_csv():
+    if current_app.config["DEMO_MODE"]:
+        abort(404)
+    path = Path(current_app.config.get("BACKTEST_FILE") or backtest.RESULT_FILE).with_name(backtest.CSV_FILE.name)
+    if not path.exists():
+        abort(404)
+    return send_file(path, mimetype="text/csv", as_attachment=True, download_name="backtest_companies.csv")

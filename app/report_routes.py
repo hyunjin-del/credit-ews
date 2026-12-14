@@ -12,6 +12,7 @@ from datetime import date
 from flask import (Blueprint, Response, abort, current_app, flash, redirect, render_template, request,
                    url_for)
 
+from . import backtest
 from . import risk_report as rr
 from .auth import current_user, is_admin
 from .dart_client import DartError, NoDataError
@@ -74,6 +75,9 @@ def macro_now() -> dict:
 
 
 def base_blocks(overview, comparison, macro, issues=None) -> list[rr.Block]:
+    note = backtest.grade_note(backtest.current(current_app.config), overview["grade"]["label"])
+    if note:
+        overview = {**overview, "backtest_note": note}
     return rr.build_blocks(overview, comparison, macro, issues)
 
 
