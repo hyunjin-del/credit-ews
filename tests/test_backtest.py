@@ -19,6 +19,9 @@ CORPS = [  # (고유번호, 이름, 종목코드, 재무제표)
     ("00000014", "상폐가", "000014", BAD),      # 지금은 상장폐지(목록에 E로 나옴)지만 종목코드가 남아 있음
     ("00000015", "비상장가", None, BAD),
     ("00000016", "재무없음", "000016", None),
+    ("00000017", "가나기업인수목적1호", "000017", GOOD),  # 스팩: 해산은 정상 절차 → 제외
+    ("00000018", "다라증권", "000018", GOOD),            # 금융회사(업종 66) → 제외
+    ("00000019", "마바스팩", "000019", GOOD),            # 스팩 이름 → 비교 회사 모집단에서도 제외
 ]
 EVENTS = [  # (고유번호, 지금 법인구분, 공시일, 보고서명)
     ("00000011", "K", "20230915", "주요사항보고서(부도발생)"),
@@ -27,6 +30,7 @@ EVENTS = [  # (고유번호, 지금 법인구분, 공시일, 보고서명)
     ("00000013", "K", "20230301", "주요사항보고서(회생절차개시신청)"),
     ("00000013", "K", "20230801", "주요사항보고서(회생절차개시신청)"),
     ("00000012", "K", "20230801", "주요사항보고서(유상증자결정)"),
+    ("00000017", "K", "20231101", "주요사항보고서(해산사유발생)"),
 ]
 
 
@@ -45,7 +49,8 @@ class BacktestClient:
 
     def get_company(self, corp_code):
         name = dict((c, n) for c, n, _, _ in CORPS)[corp_code]
-        return {"corp_code": corp_code, "corp_name": name, "corp_cls": "Y", "acc_mt": "12", "induty_code": "264"}
+        return {"corp_code": corp_code, "corp_name": name, "corp_cls": "Y", "acc_mt": "12",
+                "induty_code": "661" if corp_code == "00000018" else "264"}
 
     def list_filings(self, corp_code, begin, end):
         titles = []
@@ -137,7 +142,9 @@ def test_run_grades_events_as_of_snapshot(bt_app):
     # 비교 회사: 앞뒤 1년 부실 공시가 없는 상장사만, 재무제표 없으면 빠짐
     assert {r["corp_name"] for r in result["rows"] if r["group"] == "control"} == {"건강가"}
     assert result["excluded"]["no_financials_control"] == 1
-    assert result["cohorts"][0]["controls_tried"] == 2
+    assert result["excluded"]["special_purpose"] == 1 and result["excluded"]["financial"] == 1
+    assert result["cohorts"][0]["controls_tried"] == 3  # 건강가·재무없음·다라증권(스팩은 모집단에서 빠짐)
+    assert result["cohorts"][0]["pool"] == 3
     # 기준일 2023-06-30 → 2022년 사업보고서까지 사용
     assert rows["부실가"]["fs_year"] == 2022
     assert rows["부실가"]["level"] > rows["건강가"]["level"]
@@ -232,3 +239,35 @@ def test_example_result_is_consistent():
     rates = [g["default_rate"] for g in r["summary"]["by_grade"]]
     assert rates == sorted(rates)  # 예시에서도 등급이 나쁠수록 부실률이 높게
     json.dumps(r, ensure_ascii=False)
+
+
+def test_throttled_client_retries_network_errors():
+    slept, tries = [], []
+
+    class Flaky:
+        def ping(self):
+            tries.append(1)
+            if len(tries) < 3:
+                raise DartError("network", "연결 실패")
+            return "pong"
+    t = bt.ThrottledClient(Flaky(), 0, sleep=slept.append)
+    assert t.ping() == "pong" and len(tries) == 3 and slept == [10, 30]
+
+    class Down:
+        def ping(self):
+            raise DartError("network", "연결 실패")
+    with pytest.raises(DartError):
+        bt.ThrottledClient(Down(), 0, sleep=lambda s: None).ping()
+
+
+def test_network_error_message_hides_api_key():
+    import requests
+    from app.dart_client import DartClient
+
+    class Boom:
+        def get(self, url, params=None, timeout=None):
+            raise requests.ConnectTimeout(f"{url}?crtfc_key={params['crtfc_key']} timed out")
+    client = DartClient("SECRET-KEY-123", session=Boom())
+    with pytest.raises(DartError) as info:
+        client.get_company("00126380")
+    assert "SECRET-KEY-123" not in str(info.value) and "시간 초과" in str(info.value)

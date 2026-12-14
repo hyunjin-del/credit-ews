@@ -65,7 +65,7 @@
     <p class="muted small z-line">Altman Z''-Score {{ '%.2f'|format(grade.z_score) if grade.z_score is not none else '—' }} ({{ grade.z_zone }})
       · 규칙 {{ grade.checked }}/{{ grade.total_rules }}개 점검</p>
     <p class="muted tiny">공개정보 기반 참고 지표이며 은행 신용위험평가 등급이 아닙니다.
-      점수: 경고 3·주의 1, Z'' 위험 구간 3·회색 구간 1, 한계기업 +3 → 0~1 정상, 2~3 관심, 4~6 주의, 7 이상 위험</p>
+      점수: 경고 3·주의 1, Z'' 위험 구간 3·회색 구간 1 → 0~1 정상, 2~3 관심, 4~6 주의, 7 이상 위험. 회사 자신의 부도·회생 공시는 바로 '위험'</p>
   </div>
 
   <div class="card alerts-card">

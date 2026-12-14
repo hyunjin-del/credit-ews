@@ -36,7 +36,7 @@ class NtsClient:
             response.raise_for_status()
             item = (response.json().get("data") or [{}])[0]
         except (requests.RequestException, ValueError) as exc:
-            raise NtsError(f"국세청 상태조회에 실패했습니다: {exc}") from exc
+            raise NtsError(f"국세청 상태조회에 실패했습니다: {exc.__class__.__name__}") from exc  # 주소에 키가 있어 오류 글은 숨김
         code = item.get("b_stt_cd", "")
         return {
             "code": code,

@@ -7,7 +7,7 @@
    - 같은 경보는 한 번만 알립니다. 상태가 바뀔 때(신규·악화·완화·해소)와 위험 등급이 바뀔 때만 피드에 올립니다.
    - 경보가 그대로여도 그 경보의 근거 공시가 새로 생기면(예: 두 번째 소송 공시) '근거 공시 추가'로 알립니다.
    - 자료를 못 받아 '확인 불가'가 된 항목은 해소로 보지 않고 지난 상태를 그대로 둡니다.
-   - 처음 점검하는 회사는 기준 상태만 저장하고 알리지 않습니다.
+   - 처음 점검하는 회사, 그리고 등급 규칙이 바뀐 뒤(early_warning.RULES_VERSION) 첫 점검은 기준 상태만 저장하고 알리지 않습니다.
 4) 관심기업 목록의 '최근 확인한 위험 등급'도 함께 새로 적습니다.
 
 언제 도나: 매일 아침 GitHub Actions(.github/workflows/monitor.yml)가 사이트의 /monitor/scheduled 를 부르거나,
@@ -25,7 +25,7 @@ from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect, r
 
 from .auth import is_admin
 from .dart_client import DartError
-from .early_warning import CAUTION, OK, UNKNOWN, WARN
+from .early_warning import CAUTION, OK, RULES_VERSION, UNKNOWN, WARN
 from .user_store import UserStore, UserStoreError, now_text
 from .watchlist import owner_key, watched_codes
 
@@ -102,7 +102,7 @@ def snapshot(overview: dict) -> dict:
                             "evidence": sorted({e["rcept_no"] for e in r.evidence if e.get("rcept_no")})}
     grade = overview["grade"]
     return {"grade": {"label": grade["label"], "level": grade["level"]}, "rules": rules,
-            "filings": sorted(f["rcept_no"] for f in overview.get("filings", []))}
+            "filings": sorted(f["rcept_no"] for f in overview.get("filings", [])), "rules_version": RULES_VERSION}
 
 
 def _rule_line(rule: dict) -> str:
@@ -152,7 +152,7 @@ def diff(prev: dict, cur: dict, overview: dict) -> list[dict]:
 
 def merge(prev: dict | None, cur: dict) -> dict:
     """저장할 상태. 이번에 '확인 불가'인 규칙은 지난 판정을 그대로 둡니다(자료 오류를 해소로 오해하지 않게)."""
-    if not prev:
+    if not prev or prev.get("rules_version") != cur.get("rules_version"):
         return cur
     rules = dict(cur["rules"])
     for rid, now in cur["rules"].items():
@@ -273,7 +273,9 @@ def check_company(service, store: MonitorStore, corp: dict, run_id: str) -> int:
     if overview["errors"]:  # 일부 자료를 못 받으면 비교하지 않음(잘못된 '해소' 알림 방지)
         raise DartError("partial", "; ".join(overview["errors"]))
     cur = snapshot(overview)
-    events = diff(prev, cur, overview) if prev else []
+    # 처음 점검했거나 등급 규칙이 바뀐 뒤 첫 점검이면 기준만 새로 잡고 알리지 않음(규칙 변경을 회사 변화로 오해하지 않게)
+    same_rules = bool(prev) and prev.get("rules_version") == RULES_VERSION
+    events = diff(prev, cur, overview) if same_rules else []
     store.put_state(code, overview["info"].get("corp_name") or corp["corp_name"], merge(prev, cur))
     store.add_events(run_id, code, overview["info"].get("corp_name") or corp["corp_name"], events)
     current_app.extensions["watch_store"].record_grade(code, overview["grade"])

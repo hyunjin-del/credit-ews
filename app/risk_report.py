@@ -130,7 +130,7 @@ def company_blocks(overview: dict) -> list[Block]:
     z = grade.get("z_score")
     blocks.append(Block("G-위험등급", "등급", "이 사이트의 위험 등급 (공개정보 기반 참고 지표, 은행 신용위험평가 등급이 아님)", [
         f"등급: {grade['label']} (4단계 중 {grade['level']}단계)",
-        f"점수: {grade['score']}점 (경고 3점·주의 1점, Altman Z''-Score 위험 구간 3점·회색 구간 1점, 한계기업 3점 추가)",
+        f"점수: {grade['score']}점 (경고 3점·주의 1점, Altman Z''-Score 위험 구간 3점·회색 구간 1점)",
         f"Altman Z''-Score: {'계산 불가' if z is None else f'{z:.2f}'} ({grade.get('z_zone') or '자료 없음'})",
         f"점검한 규칙: {grade.get('checked')}/{grade.get('total_rules')}개",
         "비재무·외부환경 요소는 이 등급 점수에 넣지 않음",

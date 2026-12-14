@@ -41,6 +41,12 @@ REPORT_CODES = {
 }
 
 
+def network_message(exc: Exception) -> str:
+    """연결 오류 안내. requests 오류 글에는 요청 주소(인증키 포함)가 들어 있어 그대로 보여 주면 안 됩니다."""
+    kind = "응답 시간 초과" if isinstance(exc, requests.Timeout) else "연결 실패"
+    return f"DART 서버에 연결하지 못했습니다({kind}). 잠시 뒤 다시 시도하세요."
+
+
 class DartError(Exception):
     """DART가 오류 상태를 돌려줬을 때 쓰는 예외입니다."""
 
@@ -68,7 +74,7 @@ class DartClient:
             response = self.session.get(f"{BASE_URL}/{endpoint}", params=params, timeout=self.timeout)
             response.raise_for_status()
         except requests.RequestException as exc:
-            raise DartError("network", f"DART 서버에 연결하지 못했습니다: {exc}") from exc
+            raise DartError("network", network_message(exc)) from exc
 
         data = response.json()
         status = data.get("status", "900")
@@ -90,7 +96,7 @@ class DartClient:
             )
             response.raise_for_status()
         except requests.RequestException as exc:
-            raise DartError("network", f"DART 서버에 연결하지 못했습니다: {exc}") from exc
+            raise DartError("network", network_message(exc)) from exc
 
         # 키가 잘못되면 ZIP 대신 오류 XML/JSON이 옵니다.
         if not response.content.startswith(b"PK"):

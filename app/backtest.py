@@ -27,7 +27,7 @@ from pathlib import Path
 
 from .config import PROJECT_ROOT
 from .dart_client import DartError
-from .early_warning import evaluate_rules, risk_grade
+from .early_warning import RULES_VERSION, evaluate_rules, risk_grade
 from .user_store import now_text
 
 OUTCOME_KEYWORDS = ("부도발생", "회생절차개시신청", "파산신청", "해산사유발생", "관리절차개시")
@@ -38,8 +38,21 @@ GRADE_ORDER = [("정상", 1), ("관심", 2), ("주의", 3), ("위험", 4)]
 RESULT_DIR = PROJECT_ROOT / "backtest"
 RESULT_FILE = RESULT_DIR / "result.json"
 CSV_FILE = RESULT_DIR / "companies.csv"
+RETRY_WAITS = (10, 30, 60)  # 네트워크 오류 때 다시 시도하기 전 쉬는 시간(초)
 LONG_TTL = 400 * 24 * 3600  # 과거 자료는 바뀌지 않으므로 오래 저장
 NO_BUSINESS = "백테스트에서는 국세청 사업자 상태를 쓰지 않음(현재 값이라 미래 정보가 섞임)"
+# 정해진 기간이 끝나면 스스로 해산하는 회사(스팩·선박투자회사). 해산사유발생 공시가 '부실'이 아니라 정상 절차라서 뺍니다.
+SPECIAL_PURPOSE_WORDS = ("기업인수목적", "스팩", "선박투자")
+# 금융회사(은행·보험·증권 등, 업종코드 64~66)는 일반 기업용 규칙이 맞지 않아 뺍니다(F8 단계에서 따로 다룸).
+FINANCIAL_KSIC = ("64", "65", "66")
+
+
+def is_special_purpose(name: str) -> bool:
+    return any(word in (name or "") for word in SPECIAL_PURPOSE_WORDS)
+
+
+def is_financial(info: dict) -> bool:
+    return str(info.get("induty_code") or "").startswith(FINANCIAL_KSIC)
 
 
 def snapshot_date(year: int) -> date:
@@ -82,12 +95,18 @@ class ThrottledClient:
             return attr
 
         def wrapped(*args, **kwargs):
-            self.calls += 1
-            try:
-                return attr(*args, **kwargs)
-            finally:
-                if self._pause:
-                    self._sleep(self._pause)
+            # 연결이 잠깐 끊기는 일은 흔해서, 네트워크 오류는 쉬었다가 3번까지 다시 시도합니다.
+            for wait in (*RETRY_WAITS, None):
+                self.calls += 1
+                try:
+                    return attr(*args, **kwargs)
+                except DartError as exc:
+                    if exc.status != "network" or wait is None:
+                        raise
+                    self._sleep(wait)
+                finally:
+                    if self._pause:
+                        self._sleep(self._pause)
         return wrapped
 
 
@@ -123,9 +142,11 @@ def first_event(events: list[dict], corp_code: str, start: date, end: date) -> d
 
 
 # ---------------------------------------------------------------- 2) 기준일 등급 다시 계산
-def grade_at(service, corp_code: str, snapshot: date, corp_cls: str | None = None) -> dict | None:
-    """기준일에 알 수 있던 자료만으로 등급 계산. 재무제표가 없으면 None."""
+def grade_at(service, corp_code: str, snapshot: date, corp_cls: str | None = None) -> dict | str | None:
+    """기준일에 알 수 있던 자료만으로 등급 계산. 재무제표가 없으면 None, 금융회사면 'financial'."""
     info = dict(service.company(corp_code))
+    if is_financial(info):
+        return "financial"
     if corp_cls:
         info["corp_cls"] = corp_cls  # 지금은 상장폐지됐어도 기준일 당시 시장으로 판단
     analysis = service.financial_analysis(corp_code, snapshot)
@@ -208,7 +229,8 @@ def listed_class(ev: dict, db) -> str | None:
 
 
 def safe_grade(service, corp_code: str, snapshot: date, corp_cls: str | None = None) -> dict | None | str:
-    """등급 계산. 재무제표가 없으면 None, 회사 자료 오류면 'error', 한도 초과 같은 치명적 오류는 그대로 올림."""
+    """등급 계산. 재무제표가 없으면 None, 금융회사면 'financial', 회사 자료 오류면 'error',
+    한도 초과 같은 치명적 오류는 그대로 올림."""
     try:
         return grade_at(service, corp_code, snapshot, corp_cls)
     except DartError as exc:
@@ -231,8 +253,8 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
     events = scan_events(service.client, service.db, first, last, log)
     rng = random.Random(options.seed)
     rows, cohorts = [], []
-    excluded = {"already_distressed": 0, "unlisted": 0, "no_financials_event": 0, "error_event": 0,
-                "no_financials_control": 0, "error_control": 0}
+    excluded = {"already_distressed": 0, "unlisted": 0, "special_purpose": 0, "financial": 0,
+                "no_financials_event": 0, "error_event": 0, "no_financials_control": 0, "error_control": 0}
 
     log("2/3 기준일 등급 다시 계산")
     for year in options.cohorts:
@@ -247,6 +269,9 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
                 busy.add(code)
             if not ev:
                 continue
+            if is_special_purpose(ev["corp_name"]):
+                excluded["special_purpose"] += 1
+                continue
             if prior:
                 excluded["already_distressed"] += 1
                 continue
@@ -259,6 +284,9 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
         n_events = 0
         for ev, cls in cohort_events:
             g = safe_grade(service, ev["corp_code"], s, cls)
+            if g == "financial":
+                excluded["financial"] += 1
+                continue
             if g is None or g == "error":
                 excluded["no_financials_event" if g is None else "error_event"] += 1
                 continue
@@ -267,7 +295,7 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
                          "corp_name": ev["corp_name"] or g["corp_name"], "event_date": ev["date"],
                          "event_title": ev["title"], "event_rcept_no": ev["rcept_no"], **g})
 
-        pool = [c for c in listed if c["corp_code"] not in busy]
+        pool = [c for c in listed if c["corp_code"] not in busy and not is_special_purpose(c["corp_name"])]
         rng.shuffle(pool)
         used = tried = 0
         for corp in pool:
@@ -275,6 +303,9 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
                 break
             tried += 1
             g = safe_grade(service, corp["corp_code"], s)
+            if g == "financial":  # 뽑아 본 수에는 넣어, 그만큼 모집단도 줄어든 것으로 계산
+                excluded["financial"] += 1
+                continue
             if g is None or g == "error":
                 excluded["no_financials_control" if g is None else "error_control"] += 1
                 continue
@@ -291,6 +322,7 @@ def run(service, options: Options, today: date | None = None, log=print, sleep=t
     return {"generated_at": now_text()[:16],
             "params": {"cohorts": [snapshot_date(y).isoformat() for y in options.cohorts],
                        "controls_per_cohort": options.controls, "seed": options.seed, "horizon": "1년",
+                       "rules_version": RULES_VERSION,
                        "outcome": OUTCOME_LABEL, "outcome_keywords": list(OUTCOME_KEYWORDS)},
             "cohorts": cohorts, "excluded": excluded, "summary": summary, "rows": rows,
             "dart_calls": service.client.calls}

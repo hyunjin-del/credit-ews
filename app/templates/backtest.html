@@ -96,9 +96,10 @@ python -m app.backtest           # 전체(약 40~60분)</pre>
   </table>
   {% set ex = result.excluded %}
   <p class="notes">뺀 회사: 기준일 전 1년 안에 이미 부실 공시 {{ ex.already_distressed }}곳 · 당시 상장사로 확인 안 됨 {{ ex.unlisted }}곳 ·
+    스팩·선박투자회사 {{ ex.special_purpose or 0 }}곳 · 금융회사 {{ ex.financial or 0 }}곳 ·
     재무제표 없음(부실 {{ ex.no_financials_event }}곳, 비교 {{ ex.no_financials_control }}곳) ·
     자료 오류(부실 {{ ex.error_event }}곳, 비교 {{ ex.error_control }}곳)
-    {% if not result.example %}<br>계산한 날: {{ result.generated_at }} · DART 호출 {{ result.dart_calls }}회 · 표본 번호(seed) {{ result.params.seed }}{% endif %}</p>
+    {% if not result.example %}<br>계산한 날: {{ result.generated_at }} · DART 호출 {{ result.dart_calls }}회 · 표본 번호(seed) {{ result.params.seed }}{% if result.params.rules_version %} · 등급 규칙 {{ result.params.rules_version }}판{% endif %}{% endif %}</p>
 </section>
 
 {% if events %}
@@ -132,6 +133,8 @@ python -m app.backtest           # 전체(약 40~60분)</pre>
     <li><b>부실의 정의</b>: 기준일 다음 1년 안에 DART 주요사항보고서로 {{ outcome }} 공시가 나온 경우
       (보고서 이름에 {{ keywords|join('·') }} 포함).</li>
     <li><b>대상</b>: 1년 안에 부실 공시를 낸 상장사 전부 + 그렇지 않은 상장사 무작위 표본. 기준일 전 1년 안에 이미 부실 공시를 낸 회사는 뺐습니다.</li>
+    <li><b>뺀 회사 종류</b>: 스팩(기업인수목적회사)·선박투자회사는 정해진 기간이 끝나면 스스로 해산해 '해산사유발생' 공시가 정상 절차이므로 뺐습니다.
+      금융회사(은행·보험·증권 등)는 일반 기업용 규칙이 맞지 않아 뺐습니다(금융회사 전용 규칙은 확장 단계에서).</li>
     <li><b>미래 정보 차단</b>: 재무제표는 기준일 직전 사업연도까지, 공시는 기준일 전 12개월만 썼습니다.
       국세청 휴·폐업 상태는 지금 값이라 쓰지 않았습니다(그래서 실제 화면의 등급보다 규칙 1개가 적습니다).</li>
     <li><b>한계</b>: 부실 사례 수가 적어 등급별 비율이 크게 흔들릴 수 있습니다.

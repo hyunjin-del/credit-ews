@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 WARN, CAUTION, OK, UNKNOWN = "경고", "주의", "정상", "확인 불가"
+# 등급 규칙을 바꿀 때마다 올립니다. 관심기업 모니터링은 규칙이 바뀐 날의 변화를 '알림'으로 올리지 않고 기준만 새로 잡습니다.
+RULES_VERSION = "2026-12-14"
 POINTS = {WARN: 3, CAUTION: 1}
 
 
@@ -231,13 +233,21 @@ def rule_frequent_funding(filings: list[dict]) -> RuleResult:
 
 def rule_distress_events(filings: list[dict]) -> RuleResult:
     r = RuleResult("R9", "공시", "부실 이벤트",
-                   "주의: 소송 제기 · 경고: 부도 발생, 영업정지, 회생절차 개시신청(즉시 '위험' 등급)")
+                   "주의: 소송 제기 · 경고: 영업정지, 종속회사의 부도·회생 · "
+                   "경고+즉시 '위험' 등급: 회사 자신의 부도 발생, 회생절차 개시신청")
+    # 2026-12-14 백테스트 결과로 조정: 종속회사의 부도·회생과 영업정지(행정처분 등 일부 정지 포함)는
+    # 회사 자신이 무너진 것과 다르므로 '즉시 위험'이 아니라 일반 경고(3점)로 봅니다.
     severe = _matching(filings, ("부도발생", "영업정지", "회생절차개시"))
+    own = [f for f in severe if "종속회사" not in f["title"] and "영업정지" not in f["title"].replace(" ", "")]
+    others = [f for f in severe if f not in own]
     lawsuits = _matching(filings, ("소송등의제기",))
     r.evidence = _filing_evidence(severe + lawsuits)
-    if severe:
+    if own:
         r.status, r.immediate_danger = WARN, True
-        r.detail = ", ".join(f["title"] for f in severe)
+        r.detail = ", ".join(f["title"] for f in own + others)
+    elif others:
+        r.status = WARN
+        r.detail = ", ".join(f["title"] for f in others) + " (종속회사 또는 영업정지 — 즉시 위험은 아님)"
     elif lawsuits:
         r.status, r.detail = CAUTION, f"소송 제기 공시 {len(lawsuits)}건"
     else:
@@ -351,7 +361,11 @@ def z_zone(z: float | None) -> tuple[str, int]:
 
 
 def risk_grade(rules: list[RuleResult], analysis: list[dict]) -> dict:
-    """규칙 점수 + 재무 점수 모형 + 한계기업 가중을 더해 4단계 등급을 매깁니다."""
+    """규칙 점수 + 재무 점수 모형(Altman Z'')을 더해 4단계 등급을 매깁니다.
+
+    2026-12-14 백테스트 결과로 조정: 예전에는 한계기업(이자보상배율 3년 연속 1 미만)에 3점을 한 번 더 줬지만,
+    R2 경고(3점)와 같은 신호를 두 번 세는 것이라 없앴습니다('위험' 오경보율 29.6% → 22.3%, 적중률 그대로).
+    """
     contributions = []  # (점수, 설명)
     for r in rules:
         if r.points:
@@ -361,10 +375,6 @@ def risk_grade(rules: list[RuleResult], analysis: list[dict]) -> dict:
     zone, z_points = z_zone(z)
     if z_points:
         contributions.append((z_points, f"[재무] Altman Z''-Score {z:.2f} ({zone})"))
-
-    marginal = next((r for r in rules if r.rule_id == "R2" and r.status == WARN), None)
-    if marginal:  # 한계기업은 가장 강한 부실 신호라 규칙 점수와 별도로 한 번 더 가중합니다(기획서 기준)
-        contributions.append((3, "[재무] 한계기업(이자보상배율 3년 연속 1 미만) 가중"))
 
     score = sum(p for p, _ in contributions)
     immediate = [r for r in rules if r.immediate_danger]

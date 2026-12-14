@@ -112,6 +112,16 @@ def test_distress_events():
     assert rule_distress_events([filing("분기보고서 (2026.09)")]).status == OK
 
 
+def test_subsidiary_and_suspension_are_warning_but_not_immediate():
+    """종속회사의 회생·부도, 영업정지는 경고(3점)지만 '즉시 위험'은 아님(2026-12-14 조정)."""
+    for title in ("회생절차개시신청(종속회사의주요경영사항)", "주요사항보고서(영업정지)",
+                  "주권매매거래정지 (중요한 영업정지)", "부도발생(종속회사의주요경영사항)"):
+        r = rule_distress_events([filing(title)])
+        assert r.status == WARN and not r.immediate_danger, title
+    r = rule_distress_events([filing("주요사항보고서(영업정지)"), filing("주요사항보고서(회생절차개시신청)")])
+    assert r.status == WARN and r.immediate_danger  # 회사 자신의 회생이 있으면 즉시 위험
+
+
 def test_expected_reports_in_december():
     expected = expected_periodic_reports(date(2026, 12, 8), "K")
     periods = {(k, p) for k, p, _ in expected}
@@ -178,9 +188,11 @@ def test_grade_thresholds(statuses, label):
     assert risk_grade(_rules(**statuses), [])["label"] == label
 
 
-def test_marginal_company_adds_extra_points():
+def test_marginal_company_is_not_counted_twice():
+    """한계기업(R2 경고)은 규칙 점수 3점만. 예전의 +3 가중은 2026-12-14 백테스트 결과로 없앰."""
     grade = risk_grade(_rules(R2=WARN), [])
-    assert grade["score"] == 6 and grade["label"] == "주의"
+    assert grade["score"] == 3 and grade["label"] == "관심"
+    assert not any("가중" in r for r in grade["reasons"])
 
 
 def test_immediate_danger_overrides_score():

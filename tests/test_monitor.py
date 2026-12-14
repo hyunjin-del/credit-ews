@@ -112,7 +112,8 @@ def test_diff_grade_change():
 
 
 def test_merge_keeps_previous_on_unknown():
-    merged = mon.merge(state(R1=(WARN, ["1"]), R2=(OK, [])), state(R1=(UNKNOWN, []), R2=(CAUTION, [])))
+    merged = mon.merge({**state(R1=(WARN, ["1"]), R2=(OK, [])), "rules_version": "v"},
+                       {**state(R1=(UNKNOWN, []), R2=(CAUTION, [])), "rules_version": "v"})
     assert merged["rules"]["R1"]["status"] == WARN and merged["rules"]["R2"]["status"] == CAUTION
 
 
@@ -245,3 +246,15 @@ def test_cache_delete_prefix(app):
     db.cache_set("fs:10:2025", [1])
     db.cache_delete_prefix("fs:1:")
     assert db.cache_get("fs:1:2025", 999) is None and db.cache_get("fs:10:2025", 999) == [1]
+
+
+def test_rule_change_rebaselines_without_alerts(app, client_fake):
+    watch(app)
+    store = run(app)
+    state_now = store.get_state(CORP)
+    state_now["rules_version"] = "예전 규칙"
+    state_now["grade"] = {"label": "위험", "level": 4}  # 예전 규칙으로는 '위험'이었다고 가정
+    store.put_state(CORP, "테스트전자", state_now)
+    run(app)
+    assert store.events(None) == []  # 규칙이 바뀐 날은 알리지 않음
+    assert store.get_state(CORP)["rules_version"] == mon.RULES_VERSION
