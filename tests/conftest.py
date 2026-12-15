@@ -9,6 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # .env에 로그인 계정을 적어 두었더라도 테스트는 로그인 없이 시작합니다.
 os.environ["SITE_USERS"] = ""
 os.environ.pop("RENDER", None)
+# .env의 실제 키·DB 주소도 테스트에서는 비웁니다(진짜 API·Neon을 부르지 않게, 누구 컴퓨터에서나 같은 결과).
+# 이미 있는 환경변수는 load_dotenv가 덮어쓰지 않으므로 빈 값으로 먼저 넣어 둡니다.
+for _key in ("DART_API_KEY", "NTS_API_KEY", "DATA_GO_KR_KEY", "ECOS_API_KEY", "ANTHROPIC_API_KEY",
+             "MONITOR_TOKEN", "DATABASE_URL", "SECRET_KEY", "AI_MONTHLY_BUDGET_USD"):
+    os.environ[_key] = ""
 
 from app import create_app  # noqa: E402
 from app.dart_client import NoDataError  # noqa: E402

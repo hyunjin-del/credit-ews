@@ -90,6 +90,10 @@ def rule_interest_coverage(analysis: list[dict]) -> RuleResult:
     values = [(a["year"], a["ratios"].get("interest_coverage")) for a in analysis]
     known = [(y, v) for y, v in values if v is not None]
     if not known:
+        if analysis and analysis[-1]["items"].get("interest_expense") == 0:
+            r.evidence = _fs_evidence(analysis[-1])
+            r.detail = f"{analysis[-1]['year']}년 이자비용 없음(차입금 없음) — 이자 부담 없음"
+            return r
         r.status, r.detail = UNKNOWN, "이자보상배율을 계산할 수 없음(이자비용 또는 영업이익 없음)"
         return r
     r.evidence = _fs_evidence(*analysis)

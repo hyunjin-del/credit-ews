@@ -13,7 +13,7 @@ from .risk_report import rate
 from .charts import ratio_chart
 from .dart_client import DartError, NoDataError, viewer_url
 from .user_store import UserStoreError
-from .financials import ITEM_LABELS, RATIO_LABELS, format_krw_eok, format_number
+from .financials import ITEM_LABELS, RATIO_LABELS, format_krw_eok, format_number, ratio_text
 
 bp = Blueprint("main", __name__)
 
@@ -30,6 +30,7 @@ def inject_globals():
         "repo_url": current_app.config.get("SITE_REPO_URL", ""),
         "fmt": format_number,
         "eok": format_krw_eok,
+        "rtext": ratio_text,
     }
 
 

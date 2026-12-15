@@ -199,7 +199,7 @@ class CompanyService:
         if self.demo:
             return demo_data.BUSINESS_STATUS.get(bizr_no or ""), "데모 데이터 없음"
         if self.nts is None:
-            return None, "국세청 API 키 없음(.env의 NTS_API_KEY)"
+            return None, "국세청 API 키 없음(.env의 DATA_GO_KR_KEY 또는 NTS_API_KEY)"
         if not bizr_no:
             return None, "사업자등록번호 정보 없음"
         key = f"nts:{bizr_no}"

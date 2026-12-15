@@ -328,7 +328,33 @@ def verify(extracted: dict, source: str, fiscal_year: int) -> tuple[list[dict], 
             checks["quotes"].append({"label": label, "ok": ok, "text": quote[:200]})
             if not ok:
                 audit[key] = None
+    infer_debt_free(years, checks)
     return years, audit, checks
+
+
+NO_BORROWING_NOTE = "재무상태표에 차입금 계정이 없음 → 차입금 0(무차입)으로 봄"
+NO_INTEREST_NOTE = "손익계산서에 이자비용·금융비용이 없고 차입금도 없음 → 이자 부담 없음으로 봄"
+
+
+def infer_debt_free(years: list[dict], checks: dict) -> None:
+    """'못 찾음'과 '원래 없음'을 구분합니다(2026-12-15, 아성다이소 시험 결과).
+
+    Claude가 차입금 줄을 하나도 적지 않았고(버린 차입금 줄도 없음) 그해 재무상태표 합계 검사가 맞았다면
+    차입금이 없는 회사로 보고 0으로 둡니다. 그때 손익계산서에 이자비용·금융비용도 없으면 이자비용 0.
+    차입금 줄을 적었는데 원문 대조에서 버렸다면 '못 찾음'(None) 그대로 둡니다.
+    """
+    dropped = checks.get("dropped") or []
+    ok_years = {c["year"] for c in checks.get("identity") or [] if c.get("ok")}
+    for y in years:
+        items, notes, year = y["items"], y["notes"], y["year"]
+        if items.get("borrowings") is None and year in ok_years and items.get("total_liabilities") is not None \
+                and not any(d.startswith(f"{year}년 차입금") for d in dropped):
+            items["borrowings"] = 0.0
+            y["notes"] = notes = [n for n in notes if not n.startswith("차입금 계정을 찾지 못함")] + [NO_BORROWING_NOTE]
+        if items.get("borrowings") == 0 and items.get("interest_expense") is None and items.get("finance_costs") is None:
+            items["interest_expense"] = 0.0
+            if NO_INTEREST_NOTE not in notes:
+                notes.append(NO_INTEREST_NOTE)
 
 
 # ---------------------------------------------------------------- 4) 저장된 추출 → 재무 분석·감사의견
@@ -336,7 +362,10 @@ def analysis_from_records(records: list[dict], wanted: int = 3) -> list[dict]:
     """최근 보고서의 숫자를 우선으로 해마다 하나씩 모아 재무 분석 형식으로 만듭니다."""
     by_year: dict[int, dict] = {}
     for rec in sorted(records, key=lambda r: r["fiscal_year"], reverse=True):
-        for y in (rec.get("data") or {}).get("years", []):
+        years = [{"year": y["year"], "items": dict(y["items"]), "notes": list(y["notes"])}
+                 for y in (rec.get("data") or {}).get("years", [])]
+        infer_debt_free(years, rec.get("checks") or {})  # 예전에 저장한 추출 결과에도 같은 판단을 적용
+        for y in years:
             by_year.setdefault(y["year"], y)
     years = [YearFinancials(year=y["year"], fs_div=FS_DIV, items=dict(y["items"]), notes=list(y["notes"]))
              for y in by_year.values()]

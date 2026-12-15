@@ -175,8 +175,8 @@
   {% set label, unit = ratio_labels[key] %}
   <div class="kpi">
     <div class="kpi-label">{{ label }} <span class="muted">({{ last.year }})</span></div>
-    <div class="kpi-value {% if last.ratios[key] is not none and last.ratios[key] < 0 %}neg{% endif %}">{{ fmt(last.ratios[key], unit) }}</div>
-    {% if prev %}<div class="kpi-prev muted">전년 {{ fmt(prev.ratios[key], unit) }}</div>{% endif %}
+    <div class="kpi-value {% if last.ratios[key] is not none and last.ratios[key] < 0 %}neg{% endif %}">{{ rtext(last, key, unit) }}</div>
+    {% if prev %}<div class="kpi-prev muted">전년 {{ rtext(prev, key, unit) }}</div>{% endif %}
   </div>
   {% endfor %}
 </section>
@@ -206,7 +206,7 @@
       <tr>
         <th scope="row">{{ label }}</th>
         {% for a in analysis %}
-        <td class="num {% if a.ratios[key] is not none and a.ratios[key] < 0 %}neg{% endif %}">{{ fmt(a.ratios[key], unit) }}</td>
+        <td class="num {% if a.ratios[key] is not none and a.ratios[key] < 0 %}neg{% endif %}">{{ rtext(a, key, unit) }}</td>
         {% endfor %}
         <td class="help">{{ help[key] }}</td>
       </tr>

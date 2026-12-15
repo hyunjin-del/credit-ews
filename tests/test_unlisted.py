@@ -265,3 +265,50 @@ def test_listed_company_page_has_no_unlisted_panel(app):
 def test_extraction_cost_counts_toward_monthly_budget(app):
     post(signed_in(app), f"/company/{UNLISTED}/extract")
     assert ul.ai_month_cost(app, ul.now_text()[:7]) > 0
+
+
+# ---------------------------------------------------------------- 무차입 회사(2026-12-15 아성다이소 시험)
+def debt_free_extraction():
+    cur = {**CUR, "interest_expense": None}
+    prev = {**PREV, "interest_expense": None}
+    data = extraction(cur, prev)
+    for p in data["periods"]:
+        p["borrowings"] = []
+    return data
+
+
+def test_debt_free_company_gets_zero_borrowings_and_no_interest():
+    from app.early_warning import OK, rule_interest_coverage
+    from app.financials import ratio_text
+    text = ul.trim_for_statements(ul.doc_to_text(zip_of(DOC_2024, R2024)))
+    years, _, checks = ul.verify(debt_free_extraction(), text, 2024)
+    cur = next(y for y in years if y["year"] == 2024)
+    assert cur["items"]["borrowings"] == 0 and cur["items"]["interest_expense"] == 0
+    assert ul.NO_BORROWING_NOTE in cur["notes"] and not any(n.startswith("차입금 계정을 찾지 못함") for n in cur["notes"])
+    analysis = ul.analysis_from_records([{"fiscal_year": 2024, "data": {"years": years}, "checks": checks}])
+    last = analysis[-1]
+    assert last["ratios"]["borrowing_dependency"] == 0
+    assert ratio_text(last, "interest_coverage", "배") == "이자비용 없음"
+    r = rule_interest_coverage(analysis)
+    assert r.status == OK and "이자비용 없음" in r.detail
+
+
+def test_dropped_borrowing_line_stays_unknown():
+    text = ul.trim_for_statements(ul.doc_to_text(zip_of(DOC_2024, R2024)))
+    data = debt_free_extraction()
+    data["periods"][0]["borrowings"] = [{"name": "단기차입금", "amount": "9,876,543"}]  # 원문에 없는 숫자
+    years, _, checks = ul.verify(data, text, 2024)
+    cur = next(y for y in years if y["year"] == 2024)
+    assert cur["items"]["borrowings"] is None and cur["items"]["interest_expense"] is None
+
+
+def test_old_saved_records_are_reinterpreted():
+    """이미 저장된 추출 결과(차입금 None)도 다시 추출하지 않고 화면에서 0으로 보입니다."""
+    text = ul.trim_for_statements(ul.doc_to_text(zip_of(DOC_2024, R2024)))
+    years, _, checks = ul.verify(debt_free_extraction(), text, 2024)
+    for y in years:  # 예전 코드가 저장한 모양으로 되돌림
+        y["items"]["borrowings"] = None
+        y["items"]["interest_expense"] = None
+        y["notes"] = ["차입금 계정을 찾지 못함(차입금의존도 계산 불가)"]
+    analysis = ul.analysis_from_records([{"fiscal_year": 2024, "data": {"years": years}, "checks": checks}])
+    assert all(a["items"]["borrowings"] == 0 and a["items"]["interest_expense"] == 0 for a in analysis)

@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from .claude_client import ClaudeError
-from .financials import ITEM_LABELS, RATIO_LABELS, format_number
+from .financials import ITEM_LABELS, RATIO_LABELS, format_number, ratio_text
 from .news_sources import TRUSTED_SOURCES, allowed_domains, source_for
 
 REPORT_NAME = "기업리스크 보고서"
@@ -110,7 +110,9 @@ def company_blocks(overview: dict) -> list[Block]:
         year, fs = year_data["year"], FS_LABELS.get(year_data.get("fs_div"), year_data.get("fs_div") or "")
         for key, (label, unit) in RATIO_LABELS.items():
             value = year_data["ratios"].get(key)
-            shown = "계산 불가(자료 부족)" if value is None else format_number(value, unit)
+            shown = ratio_text(year_data, key, unit)
+            if shown == "—":
+                shown = "계산 불가(자료 부족)"
             blocks.append(Block(f"F-{year}-{label.replace(' ', '')}", "재무", f"{year}년 {label} ({fs})",
                                 [f"값: {shown}"]))
         for key, label in ITEM_LABELS.items():

@@ -218,6 +218,14 @@ def format_number(value: float | None, unit: str = "") -> str:
     return f"{value:,.0f}"
 
 
+def ratio_text(year_data: dict, key: str, unit: str) -> str:
+    """화면 표시용 비율. 이자비용이 0(무차입)이라 이자보상배율을 계산할 수 없으면 '이자비용 없음'."""
+    value = year_data["ratios"].get(key)
+    if value is None and key == "interest_coverage" and year_data["items"].get("interest_expense") == 0:
+        return "이자비용 없음"
+    return format_number(value, unit)
+
+
 def format_krw_eok(value: float | None) -> str:
     """원 단위를 억 원으로 바꿔 표시합니다."""
     if value is None:
