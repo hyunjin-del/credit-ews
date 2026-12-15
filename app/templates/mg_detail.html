@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ d.name }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% block content %}
-<p class="muted small"><a href="{{ url_for('mg.mg_list') }}">← 새마을금고 건전성</a></p>
+{% set tab = 'mg' %}
+{% include "_fi_tabs.html" %}
+<p class="muted small"><a href="{{ url_for('mg.mg_list') }}">← 새마을금고 목록</a></p>
 <section class="company-head">
   <div>
     <div class="title-row"><h1>{{ d.name }}</h1></div>

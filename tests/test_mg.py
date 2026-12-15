@@ -117,7 +117,7 @@ def test_paste_saves_and_shows(app):
     assert "제주새마을금고" in html and "순자본비율" in html and "10.00%" in html and "정상" in html
     listing = client.get("/mg").get_data(as_text=True)
     assert "제주새마을금고" in listing and "1,994" in listing  # 총자산 199,388백만원 = 1,994억
-    assert "출자금은 보호 대상이 아닙니다" in listing
+    assert "출자금" in listing and "보호 대상이 아닙니다" in listing
 
 
 def test_same_gumgo_same_date_is_replaced_and_risk_sorted(app):

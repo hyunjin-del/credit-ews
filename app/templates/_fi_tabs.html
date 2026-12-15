@@ -1,0 +1,8 @@
+{# 서민금융기관 건전성 탭. 쓰는 쪽에서 {% set tab = 'savings' %}처럼 현재 탭을 정함 #}
+<nav class="fi-tabs" aria-label="업권">
+  <span class="fi-tabs-title">서민금융기관 건전성</span>
+  {% for key, name, endpoint, args in fi_tabs %}
+  <a class="fi-tab {% if key == tab %}active{% endif %}" href="{{ url_for(endpoint, **args) }}" {% if key == tab %}aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
+  <span class="fi-tab disabled" title="공개 자료 출처를 찾는 중">수협·산림조합 (준비 중)</span>
+</nav>

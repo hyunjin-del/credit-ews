@@ -9,6 +9,8 @@
 {%- endmacro %}
 {% set cls = {'경고': 'cell-warn', '주의': 'cell-caution'} %}
 {% block content %}
+{% set tab = 'savings' %}
+{% include "_fi_tabs.html" %}
 <div class="list-head">
   <div>
     <h1 class="page-title">저축은행 건전성</h1>
@@ -79,15 +81,6 @@
     S5 유동성비율 100% 미만 → 경고, 120% 미만 → 주의.</p>
 </section>
 
-<section class="card sb-guide">
-  <h2 class="card-title">내 돈은 얼마나 보호되나요?</h2>
-  <ul>
-    <li><b>예금·적금</b>은 2025년 9월 1일부터 저축은행 한 곳당 1인 <b>원금과 이자를 합쳐 1억 원</b>까지 예금보험공사가 보호합니다(같은 저축은행의 통장은 모두 합산, 그 저축은행에 대출이 있으면 빼고 계산).</li>
-    <li><b>후순위채권</b>처럼 운용 결과에 따라 돌려받는 돈이 달라지는 상품은 보호되지 않습니다.</li>
-    <li>새마을금고·신협·농협·수협도 2025년 9월부터 각 중앙회가 1억 원까지 보호하지만, <b>출자금</b>은 보호 대상이 아닙니다.</li>
-    <li>1억 원이 넘는 돈을 한 곳에 두었다면, 위 표에서 그 저축은행의 등급과 추세(▲▼)를 꼭 확인하세요.</li>
-  </ul>
-  <p class="muted tiny">공개정보 기반 참고 지표이며 금융당국의 경영실태평가나 적기시정조치 결정이 아닙니다.</p>
-</section>
+{% include "_deposit_guide.html" %}
 {% endif %}
 {% endblock %}

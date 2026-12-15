@@ -2,6 +2,8 @@
 {% block title %}새마을금고 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% macro pct(m) -%}{%- if m and m.cur is not none %}{{ '%.2f'|format(m.cur) }}%{% else %}—{% endif -%}{%- endmacro %}
 {% block content %}
+{% set tab = 'mg' %}
+{% include "_fi_tabs.html" %}
 <div class="list-head">
   <div>
     <h1 class="page-title">새마을금고 건전성</h1>
@@ -70,13 +72,5 @@
 </section>
 {% endif %}
 
-<section class="card sb-guide">
-  <h2 class="card-title">새마을금고에 맡긴 돈은 얼마나 보호되나요?</h2>
-  <ul>
-    <li><b>예금·적금</b>은 2025년 9월 1일부터 금고 한 곳당 1인 <b>원금과 이자를 합쳐 1억 원</b>까지 새마을금고중앙회 예금자보호준비금으로 보호됩니다.</li>
-    <li><b>출자금은 보호 대상이 아닙니다.</b> 금고가 부실해지면 돌려받지 못할 수 있으니, 출자금이 많다면 그 금고의 등급과 추세를 꼭 확인하세요.</li>
-    <li>부실한 금고는 보통 이웃 금고에 합병되며, 이때 예금은 합병한 금고로 넘어갑니다.</li>
-  </ul>
-  <p class="muted tiny">공개 공시 기반 참고 지표이며, 행정안전부·중앙회의 경영실태평가나 적기시정조치 결정이 아닙니다.</p>
-</section>
+{% include "_deposit_guide.html" %}
 {% endblock %}

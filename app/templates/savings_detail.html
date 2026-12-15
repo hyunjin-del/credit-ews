@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ bank.name }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% block content %}
-<p class="muted small"><a href="{{ url_for('savings.bank_list') }}">← 저축은행 건전성 (전체 {{ total }}곳)</a></p>
+{% set tab = 'savings' %}
+{% include "_fi_tabs.html" %}
+<p class="muted small"><a href="{{ url_for('savings.bank_list') }}">← 저축은행 전체 {{ total }}곳</a></p>
 <section class="company-head">
   <div>
     <div class="title-row"><h1>{{ bank.name }}</h1></div>
