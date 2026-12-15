@@ -127,16 +127,43 @@ def company_blocks(overview: dict) -> list[Block]:
             lines.append("즉시 위험 항목")
         blocks.append(Block(f"W-{rule.rule_id}", "경보", f"조기경보 점검 — [{rule.category}] {rule.title}", lines))
 
+    financial = overview.get("financial") or {}
+    view = financial.get("view") or {}
+    for q in view.get("quarters") or []:
+        if not q.get("values"):
+            continue
+        from .savings import FIELDS
+        ind = q.get("industry") or {}
+        lines = []
+        for key, (name, unit) in FIELDS.items():
+            v = q["values"].get(key)
+            med = (ind.get(key) or {}).get("median")
+            text = "자료 없음" if v is None else (f"{v:,.2f}%" if unit == "%" else f"{v:,.0f}억 원")
+            lines.append(f"{name}: {text}" + (f" (업계 중앙값 {med:,.2f}%)" if med is not None else ""))
+        ym = q["ym"]
+        blocks.append(Block(f"S-{ym}", "재무", f"{ym[:4]}년 {int(ym[4:])}월말 저축은행 건전성 지표 ({view.get('source')})",
+                            lines))
+
     z = grade.get("z_score")
-    blocks.append(Block("G-위험등급", "등급", "이 사이트의 위험 등급 (공개정보 기반 참고 지표, 은행 신용위험평가 등급이 아님)", [
-        f"등급: {grade['label']} (4단계 중 {grade['level']}단계)",
-        f"점수: {grade['score']}점 (경고 3점·주의 1점, Altman Z''-Score 위험 구간 3점·회색 구간 1점)",
-        f"Altman Z''-Score: {'계산 불가' if z is None else f'{z:.2f}'} ({grade.get('z_zone') or '자료 없음'})",
-        f"점검한 규칙: {grade.get('checked')}/{grade.get('total_rules')}개",
-        "비재무·외부환경 요소는 이 등급 점수에 넣지 않음",
-        *[f"주요 근거: {reason}" for reason in grade.get("reasons", [])],
-        *([overview["backtest_note"]] if overview.get("backtest_note") else []),
-    ]))
+    if grade.get("model") in ("savings", "excluded"):
+        blocks.append(Block("G-위험등급", "등급", "이 사이트의 위험 등급 (공개정보 기반 참고 지표, 금융당국 경영실태평가가 아님)", [
+            f"등급: {grade['label']}" + ("" if grade.get("model") == "excluded" else f" (4단계 중 {grade['level']}단계, 점수 {grade['score']}점)"),
+            "금융회사라 일반 기업 재무 규칙(R1~R5)과 Altman Z''-Score를 쓰지 않음",
+            "저축은행은 BIS 비율·고정이하여신비율·연체율·수익성·유동성비율(S1~S5)과 공시 경보로 판정"
+            if grade.get("model") == "savings" else "저축은행 외 금융회사는 전용 지표가 아직 없어 등급을 매기지 않고 공시 경보만 봄",
+            f"점검한 규칙: {grade.get('checked')}/{grade.get('total_rules')}개",
+            *[f"주요 근거: {reason}" for reason in grade.get("reasons", [])],
+        ]))
+    else:
+        blocks.append(Block("G-위험등급", "등급", "이 사이트의 위험 등급 (공개정보 기반 참고 지표, 은행 신용위험평가 등급이 아님)", [
+            f"등급: {grade['label']} (4단계 중 {grade['level']}단계)",
+            f"점수: {grade['score']}점 (경고 3점·주의 1점, Altman Z''-Score 위험 구간 3점·회색 구간 1점)",
+            f"Altman Z''-Score: {'계산 불가' if z is None else f'{z:.2f}'} ({grade.get('z_zone') or '자료 없음'})",
+            f"점검한 규칙: {grade.get('checked')}/{grade.get('total_rules')}개",
+            "비재무·외부환경 요소는 이 등급 점수에 넣지 않음",
+            *[f"주요 근거: {reason}" for reason in grade.get("reasons", [])],
+            *([overview["backtest_note"]] if overview.get("backtest_note") else []),
+        ]))
 
     for filing in overview.get("filings", [])[:60]:
         blocks.append(Block(f"D-{filing['rcept_no']}", "공시", f"{filing['date']} 공시: {filing['title']}",
@@ -146,7 +173,9 @@ def company_blocks(overview: dict) -> list[Block]:
     for year_data in analysis:
         limits += [f"{year_data['year']}년: {note}" for note in year_data.get("notes", [])]
     limits += overview.get("errors", [])
-    if not analysis:
+    if not analysis and financial:
+        limits.append("금융회사라 일반 기업 재무 분석을 하지 않음")
+    elif not analysis:
         limits.append("DART에서 재무제표를 찾지 못함")
     if limits:
         blocks.append(Block("N-자료한계", "자료", "자료 한계와 주의 사항", limits))

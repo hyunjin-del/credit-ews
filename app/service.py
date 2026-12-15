@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from . import demo_data
 from .dart_client import DartClient, DartError, NoDataError, viewer_url
 from .db import Database
-from .early_warning import evaluate_rules, risk_grade
+from .early_warning import UNKNOWN, evaluate_rules, risk_grade
 from .financials import YearFinancials, build_analysis, standardize
 from .nts_client import NtsClient, NtsError
 
@@ -27,6 +27,7 @@ class CompanyService:
         self.nts = nts if nts is not None else (NtsClient(nts_key) if nts_key and not self.demo else None)
         # 비상장사 감사보고서 추출 결과를 읽는 함수(unlisted.init_app이 채움). 없으면 비상장사 재무는 비어 있음.
         self.extracted = None
+        self.savings = None  # 저축은행 건전성 지표(F8). savings.init_app()이 채움
 
     # ---------- 회사 고유번호 목록 ----------
     def ensure_corp_codes(self) -> None:
@@ -220,6 +221,9 @@ class CompanyService:
             filings = self.filings(corp_code, today)
         except DartError as exc:
             filings, errors = [], errors + [f"공시 목록: {exc}"]
+        from .savings import is_financial
+        if is_financial(info):
+            return self._financial_overview(info, filings, errors, today)
         try:
             analysis = self.financial_analysis(corp_code, today)
         except DartError as exc:
@@ -252,4 +256,42 @@ class CompanyService:
             "rules": rules,
             "grade": risk_grade(rules, analysis),
             "errors": errors,
+            "financial": None,
+        }
+
+    def _financial_overview(self, info: dict, filings: list[dict], errors: list[str], today: date) -> dict:
+        """금융회사(F8): 일반 재무 규칙(R1~R5)·Altman Z''를 빼고, 저축은행은 건전성 지표(S1~S5)로 판정."""
+        from .savings import EXCLUDED_GRADE, is_savings_bank
+        corp_code = info["corp_code"]
+        audit_rows, audit_reason = self.audit_opinion(corp_code, today.year - 1)
+        biz_status, biz_reason = self.business_status(info.get("bizr_no"))
+        disclosure = [r for r in evaluate_rules([], filings, audit_rows, info, biz_status, today, biz_reason, audit_reason)
+                      if r.category != "재무"]
+        financial = {"kind": "other", "view": None}
+        if is_savings_bank(info) and self.savings is not None:
+            s_rules, view = self.savings.evaluate(info, today)
+            rules = s_rules + disclosure
+            grade = risk_grade(rules, [])
+            grade.update(model="savings", z_zone="해당 없음")
+            financial = {"kind": "savings", "view": view}
+        elif any(r.immediate_danger for r in disclosure):  # 회사 자신의 부도·회생 공시는 금융회사도 '위험'
+            rules, grade = disclosure, risk_grade(disclosure, [])
+            grade.update(z_zone="해당 없음")
+        else:
+            rules = disclosure
+            grade = dict(EXCLUDED_GRADE)
+            alerts = sorted((r for r in rules if r.points), key=lambda r: -r.points)
+            grade.update(reasons=[f"[{r.category}] {r.title}: {r.detail}" for r in alerts][:3],
+                         checked=sum(1 for r in rules if r.status != UNKNOWN), total_rules=len(rules))
+        return {
+            "fs_source": None,
+            "extractions": [],
+            "info": info,
+            "market": CORP_CLASS_LABELS.get(info.get("corp_cls", ""), "—"),
+            "filings": filings,
+            "analysis": [],
+            "rules": rules,
+            "grade": grade,
+            "errors": errors,
+            "financial": financial,
         }

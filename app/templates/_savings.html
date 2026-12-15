@@ -1,0 +1,65 @@
+{# 금융회사(F8) 카드: 저축은행은 예금보험공사 분기 지표, 그 밖의 금융회사는 안내만 #}
+{% macro cell(v, unit) -%}
+{%- if v is none %}—{% elif unit == '%' %}{{ '%.2f'|format(v) }}%{% else %}{{ '{:,.0f}'.format(v) }}{% endif -%}
+{%- endmacro %}
+<section class="card" id="savings">
+  {% if savings.kind == 'savings' %}
+  {% set view = savings.view %}
+  <h2 class="card-title">저축은행 건전성 지표 <span class="count">{{ view.source }} · 분기별</span></h2>
+  {% if view.error %}
+  <p class="muted">{{ view.error }}</p>
+  {% elif savings.rows %}
+  <p class="muted small">예금보험공사 자료 이름: <b>{{ view.bank.name }}</b>{% if view.manual %} (관리자가 직접 연결){% endif %} ·
+    부채비율 대신 저축은행 감독에 쓰는 지표로 봅니다. 업계 중앙값은 최근 분기 전체 저축은행 {{ view.quarters[0].industry.count }}곳 기준.</p>
+  <div class="charts">
+    {% for c in savings.charts %}<div class="chart-box">{{ c }}</div>{% endfor %}
+  </div>
+  <table class="table">
+    <thead><tr><th>지표</th>{% for l in savings.labels %}<th class="num">{{ l }}</th>{% endfor %}<th class="num">업계 중앙값</th><th>무엇을 보나</th></tr></thead>
+    <tbody>
+      {% set help = {
+        'bisTotCptRto': '손실을 버틸 자기 돈의 두께. 규제비율(자산 1조 원 이상 8%, 미만 7%) 아래면 적기시정조치 대상',
+        'nplRto': '못 받을 가능성이 큰 대출(고정·회수의문·추정손실)의 비중',
+        'ovduRt': '이자·원금이 밀린 대출의 비중',
+        'roa': '자산 100원으로 1년에 얼마 벌었나',
+        'roe': '자기 돈 100원으로 1년에 얼마 벌었나',
+        'lqdtRto': '3개월 안에 돌려줄 돈 대비 3개월 안에 현금화할 자산. 규제 100% 이상',
+        'totAstAmt': '회사 규모(1조 원 기준으로 BIS 규제비율이 달라짐)',
+        'lnAmt': '빌려준 돈 총액',
+        'cnprfAmt': '분기 누적 당기순이익. 음수면 적자'
+      } %}
+      {% for row in savings.rows %}
+      <tr>
+        <th scope="row">{{ row.name }}{% if row.unit != '%' %} <span class="muted small">({{ row.unit }})</span>{% endif %}</th>
+        {% for v in row.vals %}<td class="num {% if v is not none and v < 0 %}neg{% endif %}">{{ cell(v, row.unit) }}</td>{% endfor %}
+        <td class="num muted">{{ cell(row.median, row.unit) if row.median is not none else '' }}</td>
+        <td class="help">{{ help[row.key] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="notes">경보 기준: S1 BIS 규제비율 미만 → 경고(즉시 '위험'), 여유 3%p 미만 → 주의 ·
+    S2 고정이하여신비율·S3 연체율 업계 상위 10% → 경고, 상위 25% → 주의 · S4 당기순손실 → 주의, ROA -1% 미만 → 경고 ·
+    S5 유동성비율 100% 미만 → 경고, 120% 미만 → 주의. 최근 분기 자료는 공시까지 몇 달 걸립니다.</p>
+  {% endif %}
+  {% if savings.can_manage and view.candidates %}
+  <details class="sb-match" {% if view.error and not savings.rows %}open{% endif %}>
+    <summary class="small">예금보험공사 자료와 연결이 틀렸나요? 직접 고르기</summary>
+    <form method="post" action="{{ url_for('savings.set_match', corp_code=data.info.corp_code) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="fin_cd">
+        <option value="">자동으로 찾기</option>
+        {% for c in view.candidates %}<option value="{{ c.code }}" {% if view.bank and view.bank.code == c.code %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-small" type="submit">저장</button>
+    </form>
+  </details>
+  {% endif %}
+  {% else %}
+  <h2 class="card-title">금융회사 안내</h2>
+  <p>이 회사는 <b>금융회사</b>(업종코드 {{ data.info.induty_code or '—' }})입니다. 예금·보험금처럼 고객에게 돌려줄 돈이 부채로 잡혀
+    부채비율·이자보상배율 같은 일반 기업 기준과 Altman Z''-Score로는 판단할 수 없어 <b>위험 등급을 매기지 않습니다</b>.</p>
+  <p class="muted small">공시 경보(감사의견, 최대주주 변경, 자금조달, 부도·회생 등)는 그대로 점검합니다.
+    전용 건전성 지표는 저축은행에 먼저 넣었습니다(은행·보험·증권은 다음 단계).</p>
+  {% endif %}
+</section>

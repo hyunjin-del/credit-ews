@@ -522,3 +522,10 @@ tr.unwatched td.star-col { opacity: 1; }
 #financials { scroll-margin-top: 70px; }
 .hero-proof { font-size: 15px; font-weight: 600; margin: 4px 0 6px; }
 .hero-proof a { color: var(--accent); }
+
+/* 금융회사(F8) */
+.tag-fin { background: #e8f0ff; color: #1d4ed8; }
+.sb-match { margin-top: 10px; }
+.sb-match summary { cursor: pointer; color: var(--muted, #666); }
+.sb-match select { padding: 4px 6px; margin-right: 6px; max-width: 260px; }
+.grade-0 .grade-name { color: var(--muted, #666); }

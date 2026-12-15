@@ -16,7 +16,9 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 class Config:
     DART_API_KEY = os.getenv("DART_API_KEY", "").strip()
-    NTS_API_KEY = os.getenv("NTS_API_KEY", "").strip()  # 선택: 국세청 사업자 상태조회(휴업·폐업 경보)
+    # 공공데이터포털(data.go.kr) 일반 인증키(Decoding). 저축은행 건전성 지표(F8)에 쓰고, 국세청 키가 비어 있으면 그 대신으로도 씀
+    DATA_GO_KR_KEY = os.getenv("DATA_GO_KR_KEY", "").strip()
+    NTS_API_KEY = os.getenv("NTS_API_KEY", "").strip() or DATA_GO_KR_KEY  # 선택: 국세청 사업자 상태조회(휴업·폐업 경보)
     SITE_REPO_URL = os.getenv("SITE_REPO_URL", "").strip()  # 선택: 화면 아래에 보여 줄 GitHub 저장소 주소
     DEMO_MODE = DART_API_KEY == ""
     # 데모 모드와 실제 모드는 데이터베이스 파일을 따로 씁니다(가상 회사와 실제 회사가 섞이지 않게).

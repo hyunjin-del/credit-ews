@@ -24,6 +24,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY  # Claude API 키(platform.claude.com). 넣으면 관리자가 기업리스크 보고서를 만들 수 있음
         sync: false
+      - key: DATA_GO_KR_KEY     # 공공데이터포털 인증키(Decoding). 저축은행 건전성 지표 + 국세청 휴·폐업 조회
+        sync: false
       - key: ECOS_API_KEY       # 한국은행 ECOS 키(ecos.bok.or.kr, 무료). 넣으면 거시경제 지표 표시
         sync: false
       - key: MONITOR_TOKEN      # 관심기업 매일 아침 자동 점검용 비밀 토큰(GitHub 저장소 Secrets의 MONITOR_TOKEN과 같은 값)

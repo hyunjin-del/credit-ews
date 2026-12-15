@@ -100,7 +100,8 @@ def company(corp_code: str):
         except UserStoreError:
             pass
 
-    unlisted_panel = _unlisted_panel(corp_code, data)
+    unlisted_panel = None if data.get("financial") else _unlisted_panel(corp_code, data)
+    savings_panel = _savings_panel(data)
     bt = backtest.current(current_app.config)
     watchlist.note_grade(corp_code, data["grade"])  # 관심기업 목록의 '최근 확인 등급'을 새로
     return render_template(
@@ -108,7 +109,8 @@ def company(corp_code: str):
         watched=corp_code in watchlist.watched_codes(),
         data=data,
         backtest=bt,
-        grade_bt=backtest.grade_rate(bt, data["grade"]["label"]),
+        # 백테스트는 일반 기업으로만 했으므로 금융회사에는 그 숫자를 붙이지 않습니다
+        grade_bt=None if data.get("financial") else backtest.grade_rate(bt, data["grade"]["label"]),
         flagged=flagged,
         analysis=analysis,
         ratio_labels=RATIO_LABELS,
@@ -120,7 +122,47 @@ def company(corp_code: str):
         report_running=report_running,
         rate=rate,
         unlisted=unlisted_panel,
+        savings=savings_panel,
     )
+
+
+SAVINGS_CHARTS = [  # (칸, 제목, 기준선, 기준선 설명)
+    ("bisTotCptRto", "BIS 총자본비율", None, ""),
+    ("nplRto", "고정이하여신비율", None, ""),
+    ("ovduRt", "연체율", None, ""),
+    ("lqdtRto", "유동성비율", 100, "규제 100%"),
+]
+
+
+def _savings_panel(data: dict) -> dict | None:
+    """저축은행(F8) 건전성 카드에 쓸 값: 분기 표(오래된 분기부터)와 추이 그래프."""
+    financial = data.get("financial")
+    if not financial:
+        return None
+    from .report_routes import can_manage
+    panel = {"kind": financial["kind"], "view": financial["view"], "rows": [], "charts": [],
+             "can_manage": can_manage() and not current_app.config["DEMO_MODE"]}
+    view = financial["view"]
+    if financial["kind"] != "savings" or not view or not view["quarters"]:
+        return panel
+    from .savings import FIELDS
+    quarters = [q for q in reversed(view["quarters"])]
+    labels = [f"{q['ym'][2:4]}.{q['ym'][4:]}" for q in quarters]
+    panel["labels"] = labels
+    latest_ind = view["quarters"][0]["industry"]
+    for key, (name, unit) in FIELDS.items():
+        values = [(q["values"] or {}).get(key) for q in quarters]
+        median = (latest_ind.get(key) or {}).get("median")
+        panel["rows"].append({"key": key, "name": name, "unit": unit, "vals": values, "median": median})
+    for key, title, ref, ref_label in SAVINGS_CHARTS:
+        if key == "bisTotCptRto":
+            assets = (view["quarters"][0]["values"] or {}).get("totAstAmt")
+            ref = 8 if assets is not None and assets >= 10_000 else 7
+            ref_label = f"규제 {ref}%"
+        values = [(q["values"] or {}).get(key) for q in quarters]
+        if any(v is not None for v in values):
+            panel["charts"].append(ratio_chart(title, "%", labels, values, "line", ref, ref_label))
+    return panel
 
 
 def _unlisted_panel(corp_code: str, data: dict) -> dict | None:
