@@ -4,8 +4,8 @@
 <div class="list-head">
   <div>
     <h1 class="page-title">경보 피드</h1>
-    <p class="muted">관심기업을 매일 다시 점검해 <b>바뀐 것만</b> 모아 보여 줍니다.
-      {% if show_all %}지금은 <b>모든 사람의 관심기업</b> 알림을 보고 있습니다.{% else %}내 관심기업 {{ n_watch }}곳의 알림입니다.{% endif %}</p>
+    <p class="muted">관심기업과 관심 기관(저축은행·신협·농협·새마을금고)을 매일 다시 점검해 <b>바뀐 것만</b> 모아 보여 줍니다.
+      {% if show_all %}지금은 <b>모든 사람의 관심기업</b> 알림을 보고 있습니다.{% else %}내 관심 목록 {{ n_watch }}곳의 알림입니다.{% endif %}</p>
   </div>
   {% if is_admin %}
   <div class="sort-buttons">
@@ -54,7 +54,7 @@
       </div>
       <div>
         <div class="feed-head">
-          <a class="feed-corp" href="{{ url_for('main.company', corp_code=e.corp_code) }}">{{ e.corp_name }}</a>
+          <a class="feed-corp" href="{{ watch_link(e.corp_code) }}">{{ e.corp_name }}</a>
           <span class="feed-title">{{ e.title }}</span>
         </div>
         {% if e.rule_id %}<div class="feed-change">{{ e.before_status }} → <b>{{ e.after_status }}</b></div>{% endif %}
@@ -73,7 +73,7 @@
 {% elif not error %}
 <section class="card">
   <p class="muted">아직 알림이 없습니다.
-    {% if not n_watch and not show_all %}먼저 <a href="{{ url_for('main.index') }}">기업을 검색</a>해 별(★)로 관심기업에 담으세요.
+    {% if not n_watch and not show_all %}먼저 <a href="{{ url_for('main.index') }}">기업을 검색</a>하거나 <a href="{{ url_for('fi.landing') }}">서민금융기관 건전성</a>에서 별(★)로 담으세요.
     {% else %}점검에서 등급이나 경보가 바뀐 회사가 생기면 여기에 쌓입니다.{% endif %}</p>
 </section>
 {% endif %}
@@ -85,6 +85,7 @@
     <li><b>경보 완화 · 해소</b>: 경고에서 주의로, 또는 주의·경고에서 정상으로 바뀜</li>
     <li><b>근거 공시 추가</b>: 같은 경보가 이어지는 중에 그 근거가 되는 공시가 새로 나옴(예: 소송 공시가 한 건 더)</li>
     <li><b>등급 악화 · 개선</b>: 위험 등급(정상·관심·주의·위험)이 바뀜</li>
+      <li><b>서민금융기관</b>: 저축은행·신협·농협은 분기·반기 자료, 새마을금고는 새로 붙여 넣은 공시가 나온 날에만 바뀝니다. 알림에 '○년 ○월말 자료 반영'이 붙습니다.</li>
     <li>같은 경보는 한 번만 알립니다. 자료를 받지 못해 '확인 불가'가 된 항목은 해소로 보지 않습니다.</li>
     <li>새 사업보고서·분기보고서·감사보고서가 나오면 재무제표와 감사의견을 다시 받아 계산합니다.</li>
   </ul>

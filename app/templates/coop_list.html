@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% block title %}{{ label }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% macro pct(v) -%}{%- if v is none %}—{% else %}{{ '%.2f'|format(v) }}%{% endif -%}{%- endmacro %}
 {% macro chg(d, worse_if_up) -%}
@@ -55,7 +56,8 @@
     <tr>
       <td class="nowrap"><span class="grade-dot grade-dot-{{ o.grade.level }}"></span><b>{{ o.grade.label }}</b>
         <span class="muted tiny">{{ o.grade.score }}점</span></td>
-      <td><a class="report-link" href="{{ url_for('fi.coop_detail', kind=kind, code=o.code) }}">{{ o.name }}</a></td>
+      <td>{{ star(kind ~ ':' ~ o.code, o.name, is_watched(kind ~ ':' ~ o.code), request.full_path) }}
+        <a class="report-link" href="{{ url_for('fi.coop_detail', kind=kind, code=o.code) }}">{{ o.name }}</a></td>
       <td class="num">{{ '{:,.0f}'.format(m.assets) if m.assets is not none else '—' }}</td>
       <td class="num {{ cls.get(st.C1, '') }}">{{ pct(m.capital) }} {{ chg(o.delta.capital, false) }}</td>
       <td class="num {{ cls.get(st.C2, '') }}">{{ pct(m.npl) }} {{ chg(o.delta.npl, true) }}</td>

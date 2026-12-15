@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% block title %}{{ d.name }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% block content %}
 {% set tab = 'mg' %}
@@ -6,7 +7,7 @@
 <p class="muted small"><a href="{{ url_for('mg.mg_list') }}">← 새마을금고 목록</a></p>
 <section class="company-head">
   <div>
-    <div class="title-row"><h1>{{ d.name }}</h1></div>
+    <div class="title-row">{{ star('mg:' ~ d.name, d.name, is_watched('mg:' ~ d.name), request.full_path, 'star-lg') }}<h1>{{ d.name }}</h1></div>
     <div class="tags">
       <span class="tag tag-fin">상호금융 · 새마을금고</span>
       <span class="tag">{{ ym_text(d.base_ym) }} 기준 정기공시</span>

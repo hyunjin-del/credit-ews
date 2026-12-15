@@ -27,6 +27,8 @@ from .auth import is_admin
 from .dart_client import DartError
 from .early_warning import CAUTION, OK, RULES_VERSION, UNKNOWN, WARN
 from .user_store import UserStore, UserStoreError, now_text
+from . import inst_watch
+from .inst_watch import InstError, is_inst_key
 from .watchlist import owner_key, watched_codes
 
 log = logging.getLogger(__name__)
@@ -282,6 +284,26 @@ def check_company(service, store: MonitorStore, corp: dict, run_id: str) -> int:
     return len(events)
 
 
+def check_institution(app, store: MonitorStore, corp: dict, run_id: str) -> int:
+    """저축은행·신협·농협·새마을금고 하나 점검. 자료는 분기·반기마다 바뀌어 새 자료가 나온 날에만 알림이 생깁니다."""
+    key = corp["corp_code"]
+    ev = inst_watch.evaluate(app, key)
+    prev = store.get_state(key)
+    cur = inst_watch.snapshot(ev)
+    same_rules = bool(prev) and prev.get("rules_version") == cur["rules_version"]
+    events = diff(prev, cur, inst_watch.overview_like(ev)) if same_rules else []
+    if events and prev.get("ym") != cur["ym"]:
+        period = f"{cur['ym'][:4]}년 {int(cur['ym'][4:])}월말"
+        for e in events:
+            detail = (e.get("detail") or "").removeprefix(period).strip()
+            e["detail"] = f"{period} 자료 반영 · {detail}".strip(" ·")
+    name = f"{ev['name']} ({ev['sector_label']})"
+    store.put_state(key, name, merge(prev, cur))
+    store.add_events(run_id, key, name, events)
+    current_app.extensions["watch_store"].record_grade(key, ev["grade"])
+    return len(events)
+
+
 def run_job(app, run_id: str) -> None:
     """뒤에서 실행. 어떤 경우에도 점검 기록을 '완료' 또는 '실패'로 남깁니다."""
     with app.app_context():
@@ -293,8 +315,13 @@ def run_job(app, run_id: str) -> None:
             store.progress(run_id, len(corps), 0, 0)
             for corp in corps:
                 try:
-                    n_events += check_company(service, store, corp, run_id)
+                    if is_inst_key(corp["corp_code"]):
+                        n_events += check_institution(app, store, corp, run_id)
+                    else:
+                        n_events += check_company(service, store, corp, run_id)
                     checked += 1
+                except InstError as exc:
+                    errors.append(f"{corp['corp_name']}: {exc}")
                 except DartError as exc:
                     if exc.status in FATAL:
                         raise

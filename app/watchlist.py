@@ -166,7 +166,9 @@ def toggle(corp_code: str):
     owner = owner_key()
     if not owner:
         abort(403)
-    if not (corp_code.isdigit() and len(corp_code) == 8):
+    from . import inst_watch
+    inst = inst_watch.is_inst_key(corp_code)  # 저축은행·신협·농협·새마을금고('업권:코드')
+    if not inst and not (corp_code.isdigit() and len(corp_code) == 8):
         abort(400)
     action = request.form.get("action")
     if action not in ("add", "remove"):
@@ -174,7 +176,15 @@ def toggle(corp_code: str):
     store = _store()
     message, ok = "", True
     try:
-        if action == "add":
+        if action == "add" and inst:
+            try:
+                ev = inst_watch.evaluate(current_app._get_current_object(), corp_code)
+            except inst_watch.InstError as exc:
+                raise ValueError(f"관심 기관에 담지 못했습니다: {exc}") from exc
+            store.add(owner, {"corp_code": corp_code, "corp_name": ev["name"], "stock_code": ev["sector_label"]},
+                      ev["grade"])
+            message = f"{ev['name']}을(를) 관심 목록에 담았습니다."
+        elif action == "add":
             service = current_app.extensions["service"]
             service.ensure_corp_codes()
             corp = service.db.get_corp(corp_code)
@@ -184,7 +194,7 @@ def toggle(corp_code: str):
             message = f"{corp['corp_name']}을(를) 관심기업에 담았습니다."
         else:
             store.remove(owner, corp_code)
-            message = "관심기업에서 뺐습니다."
+            message = "관심 목록에서 뺐습니다."
         codes = store.codes(owner)
         g.watch_codes = codes
         watched, count = corp_code in codes, len(codes)
@@ -209,4 +219,13 @@ def init_app(app):
     def inject_watch():
         def count():  # 화면 왼쪽 메뉴의 숫자. 필요할 때만 DB를 읽습니다.
             return len(watched_codes())
-        return {"watch_count": count}
+
+        def is_watched(key):  # 기관 화면의 별
+            return key in watched_codes()
+
+        def watch_link(code):  # 관심 목록·경보 피드에서 누를 주소(회사면 기업 화면, 기관이면 그 기관 화면)
+            from .inst_watch import is_inst_key
+            if is_inst_key(code):
+                return url_for("fi.go", key=code)
+            return url_for("main.company", corp_code=code)
+        return {"watch_count": count, "is_watched": is_watched, "watch_link": watch_link}

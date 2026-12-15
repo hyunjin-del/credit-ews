@@ -9,7 +9,7 @@
 import re
 from datetime import date
 
-from flask import Blueprint, abort, current_app, render_template, request
+from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
 from .coop import KINDS, LABELS, CoopClient, CoopError, CoopService, matches
 
@@ -143,10 +143,26 @@ def coop_detail(kind: str, code: str):
     org = next((o for o in data["orgs"] if o["code"] == code), None)
     if org is None:
         abort(404)
+    from .watchlist import note_grade
+    note_grade(f"{kind}:{code}", org["grade"])
     rows = [{"key": k, "name": LABELS[k], "cur": org["metrics"].get(k), "prev": org["prev"].get(k),
              "median": (data["industry"].get(k) or {}).get("median")}
             for k in ("capital", "npl", "provision", "roa", "cost_income", "fixed_asset", "assets", "net_income")]
     return render_template("coop_detail.html", kind=kind, data=data, org=org, rows=rows, tab=kind, tabs=TABS)
+
+
+@bp.get("/fi/go/<path:key>")
+def go(key: str):
+    """관심 목록·경보 피드의 기관 이름을 누르면 그 기관 화면으로 보냅니다."""
+    from .inst_watch import is_inst_key, link_for
+    if not is_inst_key(key):
+        abort(404)
+    if key.startswith("mg:"):
+        name = key[3:]
+        rec = next((r for r in current_app.extensions["mg_store"].latest_all() if r["data"]["name"] == name), None)
+        return redirect(url_for("mg.mg_detail", rid=rec["id"]) if rec else url_for("mg.mg_list"))
+    endpoint, args = link_for(key)
+    return redirect(url_for(endpoint, **args))
 
 
 def init_app(app):

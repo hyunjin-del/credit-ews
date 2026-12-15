@@ -374,6 +374,9 @@ def mg_detail(rid: str):
     from .report_routes import can_manage
     d = rec["data"]
     ev = evaluate(d)
+    if history_is_latest(rec):
+        from .watchlist import note_grade
+        note_grade(f"mg:{d['name']}", ev["grade"])
     history = [{"id": h["id"], "base_ym": h["data"]["base_ym"], "grade": evaluate(h["data"])["grade"]}
                for h in _store().history(d["name"])]
     rows = [{"key": k, "name": LABELS[k], **v, "delta": (v["cur"] - v["prev"])
@@ -381,6 +384,12 @@ def mg_detail(rid: str):
             for k, v in d["metrics"].items()]
     return render_template("mg_detail.html", rec=rec, d=d, rules=ev["rules"], grade=ev["grade"], alerts=ev["alerts"],
                            rows=rows, history=history, kfcc_url=KFCC_URL, can_manage=can_manage(), ym_text=_ym_text)
+
+
+def history_is_latest(rec: dict) -> bool:
+    """이 기록이 그 금고의 가장 최근 기준일인지(옛 공시를 열었을 때 관심 목록 등급을 되돌리지 않게)."""
+    latest = _store().history(rec["data"]["name"])
+    return bool(latest) and latest[0]["id"] == rec["id"]
 
 
 @bp.post("/mg/<rid>/delete")

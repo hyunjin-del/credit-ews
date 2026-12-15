@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% block title %}저축은행 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% macro pct(v) -%}{%- if v is none %}—{% else %}{{ '%.2f'|format(v) }}%{% endif -%}{%- endmacro %}
 {% macro chg(d, worse_if_up) -%}
@@ -55,7 +56,8 @@
     <tr>
       <td class="nowrap"><span class="grade-dot grade-dot-{{ b.grade.level }}"></span><b>{{ b.grade.label }}</b>
         <span class="muted tiny">{{ b.grade.score }}점</span></td>
-      <td><a class="report-link" href="{{ url_for('savings.bank_detail', fin_cd=b.code) }}">{{ b.name }}</a>
+      <td>{{ star('sb:' ~ b.code, b.name, is_watched('sb:' ~ b.code), request.full_path) }}
+        <a class="report-link" href="{{ url_for('savings.bank_detail', fin_cd=b.code) }}">{{ b.name }}</a>
         {% if links.get(b.code) %}<div class="tiny"><a class="muted" href="{{ url_for('main.company', corp_code=links[b.code]) }}">공시 경보 보기</a></div>{% endif %}</td>
       <td class="num">{{ '{:,.0f}'.format(b['values'].totAstAmt) if b['values'].totAstAmt is not none else '—' }}</td>
       <td class="num {{ cls.get(st.S1, '') }}">{{ pct(b['values'].bisTotCptRto) }} {{ chg(b.delta.bisTotCptRto, false) }}</td>

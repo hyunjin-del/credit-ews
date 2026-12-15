@@ -291,7 +291,7 @@ def test_bank_list_search_and_sort(tmp_path):
     body = html.split("<tbody>")[1]
     assert "OK저축은행" in body and "가나1저축은행" not in body
     html = client.get("/savings?sort=assets").get_data(as_text=True)
-    assert html.split("<tbody>")[1].split("</tr>")[0].count("OK저축은행") == 1  # 자산 13조로 가장 큼
+    assert ">OK저축은행</a>" in html.split("<tbody>")[1].split("</tr>")[0]  # 자산 13조로 가장 큼
     assert client.get("/savings?sort=zzz").status_code == 200
 
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_star.html" import star with context %}
 {% block title %}{{ org.name }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
 {% set grade = org.grade %}
 {% set alerts = org.alerts %}
@@ -7,7 +8,7 @@
 <p class="muted small"><a href="{{ url_for('fi.coop_list', kind=kind) }}">← {{ data.label }} 전체 {{ data.orgs|length }}곳</a></p>
 <section class="company-head">
   <div>
-    <div class="title-row"><h1>{{ org.name }}</h1></div>
+    <div class="title-row">{{ star(kind ~ ':' ~ org.code, org.name, is_watched(kind ~ ':' ~ org.code), request.full_path, 'star-lg') }}<h1>{{ org.name }}</h1></div>
     <div class="tags">
       <span class="tag tag-fin">상호금융 · {{ data.label }}</span>
       <span class="tag">{{ data.ym[:4] }}년 {{ data.ym[4:]|int }}월말 기준</span>
