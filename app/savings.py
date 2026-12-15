@@ -26,7 +26,7 @@ from flask import Blueprint, abort, current_app, redirect, request, url_for
 
 from .early_warning import CAUTION, OK, UNKNOWN, WARN, RuleResult
 
-KDIC_URL = "https://apis.data.go.kr/B190017/service/GetSavingsBankFinanceService"
+KDIC_URL = "https://apis.data.go.kr/B190017/service/GetSavingsBankFinanceService/getFinanceStateList"
 SOURCE = "예금보험공사 '저축은행 주요 재무현황'(공공데이터포털)"
 FIELDS = {  # 응답 칸 → (이름, 단위)
     "bisTotCptRto": ("BIS 총자본비율", "%"),
@@ -125,9 +125,12 @@ class KdicClient:
         try:
             res = self.session.get(KDIC_URL, params={"ServiceKey": self.api_key, "pageNo": 1, "numOfRows": 300,
                                                       "resultType": "json", "ym": ym}, timeout=self.timeout)
-            res.raise_for_status()
         except requests.RequestException as exc:  # 주소에 키가 있어 오류 글은 숨김
             raise KdicError(f"예금보험공사 자료를 받지 못했습니다({exc.__class__.__name__}).") from exc
+        if res.status_code >= 400:
+            hint = {401: "인증키가 아직 등록되지 않았거나 활용신청이 안 됨", 403: "인증키가 아직 등록되지 않았거나 활용신청이 안 됨",
+                    404: "요청 주소가 바뀌었을 수 있음", 429: "하루 호출 한도 초과"}.get(res.status_code, "공공데이터포털 서버 문제일 수 있음")
+            raise KdicError(f"예금보험공사 자료를 받지 못했습니다(HTTP {res.status_code} — {hint}).")
         text = res.text.strip()
         if text.startswith("<"):
             try:
@@ -137,7 +140,8 @@ class KdicClient:
             msg = root.findtext(".//returnAuthMsg") or root.findtext(".//errMsg")
             code = root.findtext(".//resultCode") or root.findtext(".//returnReasonCode")
             if msg or (code and code not in ("00", "0")):
-                raise KdicError(f"예금보험공사 API 오류: {msg or code} (공공데이터포털에서 이 API 활용신청을 했는지 확인)")
+                raise KdicError(f"예금보험공사 API 오류: {msg or code} (공공데이터포털에서 이 API 활용신청을 했는지, "
+                               "키를 '일반 인증키(Decoding)'로 넣었는지 확인)")
             return [{child.tag: (child.text or "").strip() for child in item} for item in root.iter("item")]
         try:
             return _find_rows(json.loads(text))

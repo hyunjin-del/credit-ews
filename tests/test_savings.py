@@ -135,23 +135,24 @@ def test_profit_and_liquidity():
 
 def test_kdic_client_reads_json_and_xml_error():
     class Res:
-        def __init__(self, text):
-            self.text = text
-
-        def raise_for_status(self):
-            pass
+        def __init__(self, text, status=200):
+            self.text, self.status_code = text, status
 
     class Session:
-        def __init__(self, text):
-            self.text, self.params = text, None
+        def __init__(self, text, status=200):
+            self.text, self.status, self.params, self.url = text, status, None, None
 
         def get(self, url, params, timeout):
-            self.params = params
-            return Res(self.text)
+            self.params, self.url = params, url
+            return Res(self.text, self.status)
 
     ok = Session('{"response":{"body":{"items":{"item":[{"finIstNm":"OK저축은행","finIstCd":"0100"}]}}}}')
     rows = sv.KdicClient("secret", session=ok).quarter("202609")
     assert rows[0]["finIstNm"] == "OK저축은행" and ok.params["ym"] == "202609"
+    assert ok.url.endswith("/GetSavingsBankFinanceService/getFinanceStateList")  # 기능 이름까지 붙여야 함
+    with pytest.raises(sv.KdicError, match="HTTP 404") as err:
+        sv.KdicClient("secret", session=Session("Not Found", 404)).quarter("202609")
+    assert "secret" not in str(err.value)
     bad = Session("<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR"
                   "</returnAuthMsg><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>")
     with pytest.raises(sv.KdicError, match="활용신청"):
