@@ -30,7 +30,7 @@
         'cnprfAmt': '분기 누적 당기순이익. 음수면 적자'
       } %}
       {% for row in savings.rows %}
-      <tr>
+      <tr id="sbrow-{{ row.key }}">
         <th scope="row">{{ row.name }}{% if row.unit != '%' %} <span class="muted small">({{ row.unit }})</span>{% endif %}</th>
         {% for v in row.vals %}<td class="num {% if v is not none and v < 0 %}neg{% endif %}">{{ cell(v, row.unit) }}</td>{% endfor %}
         <td class="num muted">{{ cell(row.median, row.unit) if row.median is not none else '' }}</td>

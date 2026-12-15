@@ -70,3 +70,64 @@
       .then(function () { btn.disabled = false; });
   });
 })();
+
+// 조기경보 '→' 화살표: 그 경보의 숫자·내용이 있는 줄로 부드럽게 이동하고 잠깐 강조합니다.
+// 접힌 '더 보기' 안에 있으면 펼치고, 오른쪽 아래에 '조기경보로 돌아가기' 버튼을 띄웁니다.
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var backBtn = null;
+
+  function openParents(el) {
+    for (var p = el.parentElement; p; p = p.parentElement) {
+      if (p.tagName === "DETAILS") p.open = true;
+    }
+  }
+
+  function flash(el) {
+    el.classList.remove("jump-hit");
+    void el.offsetWidth;  // 같은 줄을 다시 눌러도 강조가 다시 보이게
+    el.classList.add("jump-hit");
+  }
+
+  function go(el) {
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  }
+
+  function showBack(rule) {
+    if (!backBtn) {
+      backBtn = document.createElement("a");
+      backBtn.className = "jump-back";
+      backBtn.textContent = "↑ 조기경보로 돌아가기";
+      document.body.appendChild(backBtn);
+      backBtn.addEventListener("click", function (event) {
+        event.preventDefault();
+        var item = document.getElementById(backBtn.getAttribute("href").slice(1));
+        backBtn.hidden = true;
+        document.querySelectorAll(".jump-main").forEach(function (m) { m.classList.remove("jump-main"); });
+        if (item) { go(item); flash(item); var a = item.querySelector(".jump"); if (a) a.focus({ preventScroll: true }); }
+      });
+    }
+    backBtn.setAttribute("href", "#alert-" + rule);
+    backBtn.hidden = false;
+  }
+
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest ? event.target.closest("a.jump") : null;
+    if (!link) return;
+    var target = document.getElementById(link.getAttribute("href").slice(1));
+    if (!target) return;  // 자리가 없으면 브라우저 기본 이동
+    event.preventDefault();
+    var rule = link.getAttribute("data-jump-rule");
+    var hits = [target];
+    if (target.id.indexOf("filing-") === 0 && rule) {
+      // 같은 경보의 근거 공시가 여러 건이면 모두 강조
+      document.querySelectorAll('tr[id^="filing-"][data-jump-rule~="' + rule + '"]').forEach(function (row) {
+        if (hits.indexOf(row) < 0) hits.push(row);
+      });
+    }
+    document.querySelectorAll(".jump-main").forEach(function (m) { m.classList.remove("jump-main"); });
+    hits.forEach(function (el) { openParents(el); flash(el); el.classList.add("jump-main"); });
+    go(target);
+    showBack(rule);
+  });
+})();

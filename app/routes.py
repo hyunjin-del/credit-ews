@@ -13,6 +13,7 @@ from .risk_report import rate
 from .charts import ratio_chart
 from .dart_client import DartError, NoDataError, viewer_url
 from .user_store import UserStoreError
+from .jump import rule_targets
 from .financials import ITEM_LABELS, RATIO_LABELS, format_krw_eok, format_number, ratio_text
 
 bp = Blueprint("main", __name__)
@@ -89,6 +90,12 @@ def company(corp_code: str):
 
     # 경보의 근거가 된 공시(접수번호) — 공시 목록에 '경보 관련' 표시를 붙입니다
     flagged = {e["rcept_no"] for r in data["rules"] for e in r.evidence if e.get("rcept_no")}
+    # 공시 줄마다 어느 경보의 근거인지(→ 화살표로 왔을 때 함께 강조)
+    filing_rules: dict[str, list[str]] = {}
+    for r in data["rules"]:
+        for e in r.evidence:
+            if e.get("rcept_no") and r.rule_id not in filing_rules.setdefault(e["rcept_no"], []):
+                filing_rules[e["rcept_no"]].append(r.rule_id)
 
     # 동종업계 비교·거시경제 지표(코드 계산, 무료)와 기업리스크 보고서 요약
     from .report_routes import comparison_for, macro_now
@@ -103,6 +110,12 @@ def company(corp_code: str):
 
     unlisted_panel = None if data.get("financial") else _unlisted_panel(corp_code, data)
     savings_panel = _savings_panel(data)
+    savings_keys = ([row["key"] for row in savings_panel["rows"]]
+                    if savings_panel and savings_panel.get("rows") and not (savings_panel.get("view") or {}).get("error")
+                    else [])
+    # 조기경보 항목의 '→' 화살표가 데려갈 자리
+    targets = rule_targets(data["rules"], has_analysis=bool(analysis), savings_keys=savings_keys,
+                           filing_ids={f.get("rcept_no") for f in data["filings"] if f.get("rcept_no")})
     bt = backtest.current(current_app.config)
     watchlist.note_grade(corp_code, data["grade"])  # 관심기업 목록의 '최근 확인 등급'을 새로
     return render_template(
@@ -113,6 +126,8 @@ def company(corp_code: str):
         # 백테스트는 일반 기업으로만 했으므로 금융회사에는 그 숫자를 붙이지 않습니다
         grade_bt=None if data.get("financial") else backtest.grade_rate(bt, data["grade"]["label"]),
         flagged=flagged,
+        filing_rules=filing_rules,
+        targets=targets,
         analysis=analysis,
         ratio_labels=RATIO_LABELS,
         item_labels=ITEM_LABELS,

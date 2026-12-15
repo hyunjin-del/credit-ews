@@ -85,7 +85,8 @@
     {% if alerts %}
     <ul class="alerts">
       {% for r in alerts|sort(attribute='points', reverse=true) %}
-      <li>
+      {% set t = targets.get(r.rule_id) %}
+      <li id="alert-{{ r.rule_id }}">
         <span class="badge {{ 'badge-warn' if r.status == '경고' else 'badge-caution' }}">{{ r.status }}</span>
         <div>
           <div class="alert-title">{{ r.title }} <span class="muted small">{{ r.category }}</span></div>
@@ -97,6 +98,7 @@
           </div>
           {% endif %}
         </div>
+        {% if t %}<a class="jump" href="{{ t.href }}" data-jump-rule="{{ r.rule_id }}" title="{{ t.label }}" aria-label="{{ r.title }} — {{ t.label }}">→</a>{% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -121,7 +123,7 @@
     <thead><tr><th style="width:68px">구분</th><th style="width:170px">항목</th><th style="width:84px">판정</th><th>이번 회사</th><th style="width:300px">기준</th></tr></thead>
     <tbody>
       {% for r in data.rules %}
-      <tr>
+      <tr id="rule-{{ r.rule_id }}" data-jump-rule="{{ r.rule_id }}">
         <td class="muted">{{ r.category }}</td>
         <th scope="row">{{ r.title }}</th>
         <td><span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span></td>
@@ -203,7 +205,7 @@
         'operating_cash_flow': '본업으로 실제 들어온 현금. 음수면 현금이 빠져나감'
       } %}
       {% for key, (label, unit) in ratio_labels.items() %}
-      <tr>
+      <tr id="ratio-{{ key }}">
         <th scope="row">{{ label }}</th>
         {% for a in analysis %}
         <td class="num {% if a.ratios[key] is not none and a.ratios[key] < 0 %}neg{% endif %}">{{ rtext(a, key, unit) }}</td>
@@ -221,7 +223,7 @@
     <thead><tr><th>항목</th>{% for a in analysis %}<th class="num">{{ a.year }}</th>{% endfor %}</tr></thead>
     <tbody>
       {% for key, label in item_labels.items() %}
-      <tr>
+      <tr id="item-{{ key }}">
         <th scope="row">{{ label }}</th>
         {% for a in analysis %}
         <td class="num {% if a['items'][key] is not none and a['items'][key] < 0 %}neg{% endif %}">{{ eok(a['items'][key]) }}</td>
@@ -283,7 +285,7 @@
 
 {% macro filing_rows(rows) %}
   {% for f in rows %}
-  <tr>
+  <tr{% if f.rcept_no %} id="filing-{{ f.rcept_no }}"{% endif %}{% if f.rcept_no in filing_rules %} data-jump-rule="{{ filing_rules[f.rcept_no]|join(' ') }}"{% endif %}>
     <td>{{ f.date }}</td>
     <td>{% if f.url %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}
       {% if f.rcept_no in flagged %}<span class="tag tag-flag">경보 관련</span>{% endif %}</td>

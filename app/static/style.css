@@ -156,6 +156,26 @@ a:hover { text-decoration: underline; }
 .badge-unknown { background: #eef0f3; color: var(--muted); }
 .rules-table td, .rules-table th { vertical-align: top; }
 
+/* 조기경보 '→' 화살표: 누르면 그 경보의 숫자·내용이 있는 줄로 이동해 잠깐 노랗게 강조 */
+.alerts li > div { flex: 1; min-width: 0; }
+.alerts .jump {
+  flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+  color: var(--accent); font-size: 17px; font-weight: 700; line-height: 1;
+}
+.alerts .jump:hover, .alerts .jump:focus-visible { background: var(--accent-soft); border-color: var(--accent); text-decoration: none; }
+[id^="rule-"], [id^="ratio-"], [id^="item-"], [id^="sbrow-"], [id^="filing-"], [id^="alert-"] { scroll-margin-top: 90px; }
+@keyframes jump-flash { 0%, 60% { background: #fff1b8; } 100% { background: transparent; } }
+tr.jump-hit > td, tr.jump-hit > th, li.jump-hit { animation: jump-flash 2.6s ease-out; }
+tr.jump-main > td, tr.jump-main > th { box-shadow: inset 0 2px 0 #f1c232, inset 0 -2px 0 #f1c232; }
+tr.jump-main > :first-child { box-shadow: inset 3px 0 0 #f1c232, inset 0 2px 0 #f1c232, inset 0 -2px 0 #f1c232; }
+.jump-back {
+  position: fixed; right: 20px; bottom: 20px; z-index: 20; padding: 9px 16px; border-radius: 999px;
+  background: var(--ink); color: #fff; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}
+.jump-back:hover { color: #fff; text-decoration: none; background: #333a47; }
+@media (prefers-reduced-motion: reduce) { tr.jump-hit > td, tr.jump-hit > th, li.jump-hit { animation: none; background: #fff1b8; } }
+
 /* 페이지 바로가기 메뉴와 공시 목록 접기 */
 html { scroll-behavior: smooth; }
 #risk, #industry, #rules, #report, #macro, #finance, #filings, #opinion { scroll-margin-top: 80px; }
@@ -340,7 +360,7 @@ a.btn-primary, a.btn-primary:hover { color: #fff; }
 @page { size: A4; margin: 15mm 14mm 16mm; }
 @media print {
   body { background: #fff; font-size: 10.5pt; }
-  .topbar, .demo-banner, .footer, .no-print, .pagenav, .flash, .sidenav, .toast, .star-form { display: none !important; }
+  .topbar, .demo-banner, .footer, .no-print, .pagenav, .flash, .sidenav, .toast, .star-form, .jump, .jump-back { display: none !important; }
   .shell { display: block; }
   .print-only { display: block; }
   .container { max-width: none; padding: 0; }
