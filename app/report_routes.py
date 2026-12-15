@@ -14,6 +14,7 @@ from flask import (Blueprint, Response, abort, current_app, flash, redirect, ren
 
 from . import backtest
 from . import risk_report as rr
+from .unlisted import ai_month_cost
 from .auth import current_user, is_admin
 from .dart_client import DartError, NoDataError
 from .ksic import division_name
@@ -156,7 +157,8 @@ def _render_report(corp_code: str, report_id: str | None = None, standalone: boo
                 running = store.running(corp_code)
                 history = store.history(corp_code)
                 if can_manage():
-                    month_cost = store.month_cost(today.strftime("%Y-%m"))
+                    ym = today.strftime("%Y-%m")
+                    month_cost = store.month_cost(ym) + ai_month_cost(current_app, ym)
     except UserStoreError:
         log.exception("보고서 조회 실패")
         store_error = "보고서 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
@@ -300,7 +302,7 @@ def generate(corp_code: str):
         if store.running(corp_code):
             flash("이 회사의 보고서를 이미 작성하고 있습니다. 끝날 때까지 기다려 주세요.", "error")
             return back
-        spent = store.month_cost(today.strftime("%Y-%m"))
+        spent = store.month_cost(today.strftime("%Y-%m")) + ai_month_cost(current_app, today.strftime("%Y-%m"))
         if spent + estimate > budget:
             flash(f"이번 달 AI 예산(${budget:.2f})을 넘게 됩니다. 지금까지 ${spent:.2f} 사용, 이번 예상 ${estimate:.2f}. "
                   "AI_MONTHLY_BUDGET_USD 값을 올리면 더 쓸 수 있습니다.", "error")

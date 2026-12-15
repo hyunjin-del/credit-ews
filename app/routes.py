@@ -43,7 +43,18 @@ def index():
         except DartError as exc:
             error = f"회사 목록을 불러오지 못했습니다: {exc}"
     watched = watchlist.watched_codes() if results else set()
-    return render_template("index.html", query=query, results=results, error=error, watched=watched)
+    return render_template("index.html", query=query, results=results, error=error, watched=watched,
+                           proof=None if query else _backtest_proof())
+
+
+def _backtest_proof() -> dict | None:
+    """첫 화면 한 줄: 실제 백테스트 결과가 있으면 '부실 몇 곳 중 몇 곳을 미리 위험으로' (예시 결과는 쓰지 않음)."""
+    result = backtest.current(current_app.config)
+    if not result or result.get("example"):
+        return None
+    danger = backtest.grade_rate(result, "위험")
+    events = result["summary"]["events"]
+    return {"events": events, "danger": danger["events"]} if danger and events else None
 
 
 @bp.route("/company/<corp_code>")
@@ -89,6 +100,7 @@ def company(corp_code: str):
         except UserStoreError:
             pass
 
+    unlisted_panel = _unlisted_panel(corp_code, data)
     bt = backtest.current(current_app.config)
     watchlist.note_grade(corp_code, data["grade"])  # 관심기업 목록의 '최근 확인 등급'을 새로
     return render_template(
@@ -107,7 +119,35 @@ def company(corp_code: str):
         report_latest=report_latest,
         report_running=report_running,
         rate=rate,
+        unlisted=unlisted_panel,
     )
+
+
+def _unlisted_panel(corp_code: str, data: dict) -> dict | None:
+    """비상장사(F7) 안내 상자에 쓸 값. 상장사이거나 DART 재무 API로 재무가 나오면 None."""
+    if data.get("fs_source") == "dart_api" or data["info"].get("corp_cls") in ("Y", "K", "N"):
+        return None
+    from .report_routes import can_manage
+    from .unlisted import EST_COST_PER_REPORT, REPORTS_TO_EXTRACT
+    panel = {"filings": [], "records": [], "running": False, "can_run": can_manage() and not current_app.config["DEMO_MODE"],
+             "ai_ready": current_app.extensions.get("claude") is not None, "error": None,
+             "estimate": EST_COST_PER_REPORT * REPORTS_TO_EXTRACT, "extracted": data.get("fs_source") == "audit_report"}
+    if current_app.config["DEMO_MODE"]:
+        return panel
+    try:
+        panel["filings"] = _service().audit_report_filings(corp_code)[:REPORTS_TO_EXTRACT]
+    except DartError as exc:
+        panel["error"] = f"감사보고서 목록을 불러오지 못했습니다: {exc}"
+    try:
+        store = current_app.extensions["extraction_store"]
+        panel["records"] = store.for_corp(corp_code)
+        panel["running"] = any(r["status"] == "running" for r in panel["records"])
+    except UserStoreError:
+        pass
+    done = {r["rcept_no"] for r in panel["records"] if r["status"] == "done"}
+    panel["todo"] = [f for f in panel["filings"] if f["rcept_no"] not in done]
+    panel["last_failed"] = next((r for r in panel["records"] if r["status"] == "failed"), None)
+    return panel
 
 
 # ---------- 위험 등급 백테스트 ----------

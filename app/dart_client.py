@@ -115,14 +115,16 @@ class DartClient:
         return self._get_json("company.json", corp_code=corp_code)
 
     # ---------- 3. 공시 목록 ----------
-    def list_filings(self, corp_code: str, begin: str, end: str, max_pages: int = 5) -> list[dict]:
-        """기간(YYYYMMDD) 안의 공시 목록. 최신순으로 돌려줍니다."""
+    def list_filings(self, corp_code: str, begin: str, end: str, max_pages: int = 5,
+                     pblntf_ty: str | None = None) -> list[dict]:
+        """기간(YYYYMMDD) 안의 공시 목록. 최신순으로 돌려줍니다. pblntf_ty로 종류를 좁힐 수 있습니다(F=외부감사관련)."""
         filings: list[dict] = []
+        extra = {"pblntf_ty": pblntf_ty} if pblntf_ty else {}
         for page in range(1, max_pages + 1):
             try:
                 data = self._get_json(
                     "list.json", corp_code=corp_code, bgn_de=begin, end_de=end,
-                    page_no=page, page_count=100,
+                    page_no=page, page_count=100, **extra,
                 )
             except NoDataError:
                 break
@@ -162,7 +164,30 @@ class DartClient:
         return data.get("list", [])
 
 
-    # ---------- 6. 여러 회사의 주요 계정(동종업계 비교용) ----------
+    # ---------- 6. 공시 원문 ----------
+    def get_document(self, rcept_no: str) -> bytes:
+        """공시 원문 파일(ZIP 안의 XML). 비상장사 감사보고서에서 재무제표를 옮겨 적을 때 씁니다."""
+        try:
+            response = self.session.get(f"{BASE_URL}/document.xml",
+                                        params={"crtfc_key": self.api_key, "rcept_no": rcept_no}, timeout=60)
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            raise DartError("network", network_message(exc)) from exc
+        if not response.content.startswith(b"PK"):
+            status = "900"
+            try:
+                status = ET.fromstring(response.content).findtext("status", "900")
+            except ET.ParseError:
+                try:
+                    status = response.json().get("status", "900")
+                except ValueError:
+                    pass
+            if status == "013":
+                raise NoDataError(status)
+            raise DartError(status)
+        return response.content
+
+    # ---------- 7. 여러 회사의 주요 계정(동종업계 비교용) ----------
     def get_multi_accounts(self, corp_codes: list[str], year: int, report: str = "annual") -> list[dict]:
         """여러 회사(최대 100개)의 주요 계정(자산·부채·자본·매출·영업이익·순이익 등)을 한 번에 받습니다."""
         try:

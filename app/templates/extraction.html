@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ corp_name }} 감사보고서 추출 내역 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{{ url_for('main.company', corp_code=corp_code) }}">{{ corp_name }}</a> › 감사보고서 추출 내역</nav>
+<h1 class="page-title">감사보고서에서 재무제표 추출 — 채점 내역</h1>
+<p class="muted">Claude는 원문의 숫자를 그대로 옮겨 적기만 하고, 코드가 채점합니다. 통과한 숫자만 재무 분석·조기경보·위험 등급에 씁니다.</p>
+
+{% for r in records %}
+{% set c = r.checks or {} %}
+<section class="card">
+  <h2 class="card-title"><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title }}</a>
+    <span class="count">{{ r.fiscal_year }} 사업연도 · {{ r.auditor or '감사인 미상' }}</span></h2>
+  <p class="small">
+    {% if r.status == 'done' %}<span class="check-ok">완료</span>
+    {% elif r.status == 'running' %}<span class="muted">추출 중…</span>
+    {% else %}<span class="check-bad">실패</span> — {{ r.error }}{% endif %}
+    · {{ r.created_at }} · {{ model_labels.get(r.model, r.model) }} · 비용 ${{ '%.3f'|format(r.cost_usd or 0) }}
+    {% if c.source_chars %}· 원문 {{ '{:,}'.format(c.source_chars) }}자{% endif %}
+  </p>
+  {% if c %}
+  <table class="table">
+    <tbody>
+      <tr><th>금액 단위</th><td>{{ c.unit or '—' }}{% if c.unit_warning %} <span class="muted small">({{ c.unit_warning }})</span>{% endif %}</td></tr>
+      <tr><th>원문 대조</th><td>옮겨 적은 숫자 {{ c.items_total or 0 }}개 중 <b>{{ c.items_verified or 0 }}개</b>가 원문에 있음
+        {% if c.items_total %}({{ (100 * (c.items_verified or 0) / c.items_total)|round(1) }}%){% endif %}</td></tr>
+      <tr><th>합계 검사</th><td>{% for i in c.identity or [] %}<div class="{{ 'check-ok' if i.ok else 'check-bad' }}">{{ i.text }}</div>{% else %}—{% endfor %}</td></tr>
+      <tr><th>인용문 대조</th><td>{% for q in c.quotes or [] %}<div><span class="{{ 'check-ok' if q.ok else 'check-bad' }}">{{ '원문과 같음' if q.ok else '원문에 없음 → 버림' }}</span> {{ q.label }}: “{{ q.text }}”</div>{% else %}<span class="muted">계속기업·강조사항 문단 없음</span>{% endfor %}</td></tr>
+      {% if c.fatal %}<tr><th>중단 이유</th><td class="check-bad">{{ c.fatal }}</td></tr>{% endif %}
+    </tbody>
+  </table>
+  {% if c.dropped %}
+  <details class="small"><summary>원문에서 찾지 못해 버린 숫자 {{ c.dropped|length }}개</summary>
+    <ul>{% for d in c.dropped %}<li>{{ d }}</li>{% endfor %}</ul></details>
+  {% endif %}
+  {% endif %}
+  {% if r.data and r.data.years %}
+  <table class="table">
+    <thead><tr><th>항목 (단위: 원)</th>{% for y in r.data.years %}<th class="num">{{ y.year }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for key, label in items.items() %}
+      <tr><th>{{ label }}</th>{% for y in r.data.years %}<td class="num">{{ '{:,.0f}'.format(y['items'][key]) if y['items'][key] is not none else '—' }}</td>{% endfor %}</tr>
+      {% endfor %}
+      <tr><th>차입금(합계)</th>{% for y in r.data.years %}<td class="num">{{ '{:,.0f}'.format(y['items']['borrowings']) if y['items']['borrowings'] is not none else '—' }}</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+  {% if r.data.audit %}<p class="small">감사의견: <b>{{ r.data.audit.opinion }}</b></p>{% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

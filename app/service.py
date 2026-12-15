@@ -3,6 +3,7 @@
 순서: DB 캐시 확인 → 없으면 DART에 요청 → 받은 값을 캐시에 저장 → 계산해서 화면으로 넘김.
 데모 모드(API 키 없음)에서는 DART 대신 demo_data.py의 가상 회사 데이터를 씁니다.
 """
+import re
 import time
 from datetime import date, timedelta
 
@@ -24,6 +25,8 @@ class CompanyService:
         self.client = client if client is not None else (None if self.demo else DartClient(config["DART_API_KEY"]))
         nts_key = config.get("NTS_API_KEY", "")
         self.nts = nts if nts is not None else (NtsClient(nts_key) if nts_key and not self.demo else None)
+        # 비상장사 감사보고서 추출 결과를 읽는 함수(unlisted.init_app이 채움). 없으면 비상장사 재무는 비어 있음.
+        self.extracted = None
 
     # ---------- 회사 고유번호 목록 ----------
     def ensure_corp_codes(self) -> None:
@@ -156,6 +159,39 @@ class CompanyService:
             reasons.append(f"{y}년: 응답은 왔지만 목록이 비어 있음")
         return None, "감사의견을 찾지 못함 — " + "; ".join(reasons)
 
+    # ---------- 감사보고서 목록 (비상장사, F7) ----------
+    def audit_report_filings(self, corp_code: str, today: date | None = None) -> list[dict]:
+        """최근 3년 감사보고서(연결 제외) 목록, 최신 사업연도부터. 같은 연도에 정정이 있으면 가장 최근 것.
+        [{rcept_no, title, date, auditor, fiscal_year, url}]"""
+        if self.demo:
+            return []
+        today = today or date.today()
+        key = f"auditfilings:{corp_code}:{today.isoformat()}"
+        cached = self.db.cache_get(key, 24 * 3600)
+        if cached is not None:
+            return cached
+        try:
+            rows = self.client.list_filings(corp_code, (today - timedelta(days=3 * 365 + 60)).strftime("%Y%m%d"),
+                                            today.strftime("%Y%m%d"), max_pages=3, pblntf_ty="F")
+        except NoDataError:
+            rows = []
+        by_year: dict[int, dict] = {}
+        for row in rows:
+            title = (row.get("report_nm") or "").strip()
+            plain = title.replace(" ", "")
+            m = re.search(r"\((\d{4})\.(\d{2})\)", plain)
+            if "감사보고서" not in plain or "연결" in plain or not m:
+                continue
+            year = int(m.group(1))
+            item = {"rcept_no": row.get("rcept_no"), "title": title, "date": row.get("rcept_dt", ""),
+                    "auditor": (row.get("flr_nm") or "").strip(), "fiscal_year": year,
+                    "url": viewer_url(row.get("rcept_no", ""))}
+            if year not in by_year or item["date"] > by_year[year]["date"]:
+                by_year[year] = item
+        result = [by_year[y] for y in sorted(by_year, reverse=True)]
+        self.db.cache_set(key, result)
+        return result
+
     # ---------- 사업자 상태 (국세청, 선택) ----------
     def business_status(self, bizr_no: str | None) -> tuple[dict | None, str]:
         """(상태, 확인하지 못한 이유)를 돌려줍니다."""
@@ -188,11 +224,27 @@ class CompanyService:
             analysis = self.financial_analysis(corp_code, today)
         except DartError as exc:
             analysis, errors = [], errors + [f"재무제표: {exc}"]
-        audit_rows, audit_reason = self.audit_opinion(corp_code, analysis[-1]["year"] if analysis else None)
+        records = []
+        if not analysis and info.get("corp_cls") not in ("Y", "K", "N") and self.extracted and not self.demo:
+            records = self.extracted(corp_code)  # 비상장사: 감사보고서에서 추출해 둔 재무(F7)
+        if records:
+            from .unlisted import analysis_from_records, audit_rows_from_records
+            analysis = analysis_from_records(records, self.config["FINANCIAL_YEARS"])
+            audit_rows = audit_rows_from_records(records)
+            audit_reason = "감사보고서 추출에서 감사의견을 확인하지 못함"
+        else:
+            audit_rows, audit_reason = self.audit_opinion(corp_code, analysis[-1]["year"] if analysis else None)
         biz_status, biz_reason = self.business_status(info.get("bizr_no"))
 
         rules = evaluate_rules(analysis, filings, audit_rows, info, biz_status, today, biz_reason, audit_reason)
+        if records:
+            for r in rules:
+                if r.rule_id == "R6" and audit_rows:
+                    r.evidence = [{"label": f"{rec['title']} 원문(DART, 감사보고서에서 추출)", "url": viewer_url(rec["rcept_no"]),
+                                   "rcept_no": rec["rcept_no"]} for rec in records[:1]]
         return {
+            "fs_source": "audit_report" if records else ("dart_api" if analysis else None),
+            "extractions": records,
             "info": info,
             "market": CORP_CLASS_LABELS.get(info.get("corp_cls", ""), "—"),
             "filings": filings,

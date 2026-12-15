@@ -509,3 +509,16 @@ tr.unwatched td.star-col { opacity: 1; }
 .feed-filings { margin: 6px 0 0; padding-left: 16px; font-size: 13px; }
 .new-dot { font-size: 11px; font-weight: 700; color: var(--g4); }
 @media (max-width: 760px) { .feed-item { grid-template-columns: 1fr; gap: 6px; } }
+
+/* ---------- 비상장사 감사보고서 추출 (F7) ---------- */
+.tag-extract { background: #fff4e0; color: #8a5300; }
+.extract-note { background: #fff8eb; border: 1px solid #f3dcb0; border-radius: 10px; padding: 12px 16px; margin: 0 0 16px;
+  font-size: 14px; line-height: 1.6; scroll-margin-top: 70px; }
+.extract-note .inline-form { display: inline; margin-left: 8px; }
+.btn-small { padding: 4px 10px; font-size: 13px; }
+.extract-filings { margin: 8px 0 12px; padding-left: 18px; line-height: 1.8; }
+.check-ok { color: var(--g1); font-weight: 700; }
+.check-bad { color: var(--g4); font-weight: 700; }
+#financials { scroll-margin-top: 70px; }
+.hero-proof { font-size: 15px; font-weight: 600; margin: 4px 0 6px; }
+.hero-proof a { color: var(--accent); }

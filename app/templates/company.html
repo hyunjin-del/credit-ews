@@ -13,7 +13,7 @@
     <div class="tags">
       <span class="tag {% if info.corp_cls in ['Y','K','N'] %}tag-listed{% endif %}">{{ data.market }}</span>
       {% if info.stock_code %}<span class="tag">종목코드 {{ info.stock_code }}</span>{% endif %}
-      {% if analysis %}<span class="tag">{{ '연결' if analysis[-1].fs_div == 'CFS' else '별도' }}재무제표 기준</span>{% endif %}
+      {% if analysis %}<span class="tag {% if analysis[-1].fs_div == 'AUDIT' %}tag-extract{% endif %}">{{ {'CFS': '연결재무제표 기준', 'AUDIT': '감사보고서에서 추출한 재무'}.get(analysis[-1].fs_div, '별도재무제표 기준') }}</span>{% endif %}
     </div>
   </div>
   <dl class="meta">
@@ -138,6 +138,19 @@
 </section>
 
 <div id="finance" class="anchor"></div>
+{% if unlisted and unlisted.extracted %}
+<div class="extract-note" id="financials">
+  <b>비상장사 — 감사보고서에서 추출한 재무입니다.</b>
+  DART 감사보고서 원문에서 Claude가 숫자를 옮겨 적고, 코드가 원문 대조·'자산 = 부채 + 자본' 합계 검사로 채점해 통과한 숫자만 썼습니다.
+  <a href="{{ url_for('unlisted.detail', corp_code=info.corp_code) }}">추출·채점 내역 보기</a>
+  {% if unlisted.todo and unlisted.can_run %}
+  <form method="post" action="{{ url_for('unlisted.extract', corp_code=info.corp_code) }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-small" type="submit" {% if unlisted.running %}disabled{% endif %}>새 감사보고서 {{ unlisted.todo|length }}건 추출</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 {% if analysis %}
 {% set last = analysis[-1] %}
 {% set prev = analysis[-2] if analysis|length > 1 else none %}
@@ -208,10 +221,44 @@
   {% endif %}
 </section>
 {% else %}
-<section class="card">
+<section class="card" id="financials">
   <h2 class="card-title">재무 분석</h2>
-  <p class="muted">최근 사업보고서 재무제표를 찾지 못했습니다. 상장사나 사업보고서를 내는 회사만 지원합니다.
-  감사보고서만 내는 비상장사는 확장 단계(F7)에서 지원할 예정입니다.</p>
+  {% if not unlisted %}
+  <p class="muted">최근 사업보고서 재무제표를 찾지 못했습니다.</p>
+  {% elif unlisted.filings %}
+  <p><b>사업보고서를 내지 않는 비상장사(외부감사 대상)입니다.</b> DART 재무 API에는 숫자가 없지만,
+    감사보고서 원문에서 재무제표를 옮겨 와 분석할 수 있습니다.</p>
+  <ul class="extract-filings">
+    {% for f in unlisted.filings %}
+    <li><a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.title }}</a>
+      <span class="muted small">· {{ f.date[:4] }}-{{ f.date[4:6] }}-{{ f.date[6:] }} · {{ f.auditor or '감사인 미상' }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if unlisted.running %}
+  <p class="muted">감사보고서에서 재무제표를 추출하는 중입니다. 1~2분 뒤 새로고침하세요.</p>
+  {% elif unlisted.can_run and unlisted.ai_ready %}
+  <form method="post" action="{{ url_for('unlisted.extract', corp_code=info.corp_code) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit">감사보고서에서 재무제표 추출</button>
+    <span class="muted small">Claude Sonnet 5.5 · 예상 비용 약 ${{ '%.2f'|format(unlisted.estimate) }} (월 AI 예산에 포함)</span>
+  </form>
+  <p class="notes">Claude는 숫자를 원문 그대로 옮겨 적기만 하고, 코드가 ① 숫자가 원문에 정말 있는지 ② 자산총계 = 부채총계 + 자본총계 인지 채점합니다.
+    통과하지 못한 숫자는 쓰지 않고 이유를 남깁니다.</p>
+  {% elif unlisted.can_run %}
+  <p class="muted">Claude API 키(ANTHROPIC_API_KEY)가 있어야 추출할 수 있습니다.</p>
+  {% else %}
+  <p class="muted">관리자가 감사보고서에서 재무제표를 추출하면 여기에 재무 분석이 표시됩니다.</p>
+  {% endif %}
+  {% if unlisted.last_failed and not unlisted.running %}
+  <p class="notes">지난 추출 실패: {{ unlisted.last_failed.error }} ·
+    <a href="{{ url_for('unlisted.detail', corp_code=info.corp_code) }}">내역 보기</a></p>
+  {% endif %}
+  {% elif unlisted.error %}
+  <p class="muted">{{ unlisted.error }}</p>
+  {% else %}
+  <p class="muted">DART에서 재무제표도 감사보고서도 찾지 못했습니다. 외부감사 대상이 아닌 소기업일 수 있습니다.
+    이런 회사는 공시 경보와 사업자 상태만 확인할 수 있습니다(소기업 요약 재무는 다음 단계).</p>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -246,9 +293,4 @@
 </section>
 
 
-
-<section class="card next-phase">
-  <h2 class="card-title">다음 단계에서 추가될 기능</h2>
-  <p class="muted">공시·감사보고서 원문 정독을 리스크 보고서 근거로 추가하고, 등급별 과거 부도율은 백테스트 후 표시합니다.</p>
-</section>
 {% endblock %}

@@ -35,8 +35,8 @@ class RuleResult:
 
 # ---------------------------------------------------------------- 도움 함수
 def _fs_label(year_data: dict) -> str:
-    kind = "연결" if year_data["fs_div"] == "CFS" else "별도"
-    return f"{year_data['year']}년 {kind}재무제표"
+    kind = {"CFS": "연결재무제표", "AUDIT": "감사보고서(추출) 재무제표"}.get(year_data["fs_div"], "별도재무제표")
+    return f"{year_data['year']}년 {kind}"
 
 
 def _fs_evidence(*years: dict) -> list[dict]:
