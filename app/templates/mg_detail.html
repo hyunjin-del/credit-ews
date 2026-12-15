@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ d.name }} 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
+{% block content %}
+<p class="muted small"><a href="{{ url_for('mg.mg_list') }}">← 새마을금고 건전성</a></p>
+<section class="company-head">
+  <div>
+    <div class="title-row"><h1>{{ d.name }}</h1></div>
+    <div class="tags">
+      <span class="tag tag-fin">상호금융 · 새마을금고</span>
+      <span class="tag">{{ ym_text(d.base_ym) }} 기준 정기공시</span>
+      {% if d.address %}<span class="tag">{{ d.address }}</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="risk" id="risk">
+  <div class="card grade-card grade-{{ grade.level }}">
+    <div class="grade-top">
+      <span class="muted">건전성 등급</span>
+      <span class="muted small">점수 {{ grade.score }}점 · 4단계 중 {{ grade.level }}단계</span>
+    </div>
+    <div class="gauge" aria-hidden="true">
+      {% for i in range(1, 5) %}<span class="seg {% if i <= grade.level %}on{% endif %}"></span>{% endfor %}
+    </div>
+    <div class="gauge-labels"><span>정상</span><span>관심</span><span>주의</span><span>위험</span></div>
+    <div class="grade-name">{{ grade.label }}{% if grade.immediate %} <span class="tag tag-warn">즉시 위험</span>{% endif %}</div>
+    {% if grade.reasons %}
+    <div class="reasons-title">주요 근거</div>
+    <ol class="reasons">{% for r in grade.reasons %}<li>{{ r }}</li>{% endfor %}</ol>
+    {% else %}
+    <p class="muted small">점수가 붙은 위험 신호가 없습니다.</p>
+    {% endif %}
+    <p class="muted tiny">공시 숫자로 계산한 참고 등급입니다(경고 3·주의 1점 → 0~1 정상, 2~3 관심, 4~6 주의, 7 이상 위험,
+      순자본비율 4% 미만은 바로 위험). 행정안전부·중앙회의 공식 평가가 아닙니다.</p>
+  </div>
+
+  <div class="card alerts-card">
+    <h2 class="card-title">조기경보 <span class="count">경고 {{ alerts|selectattr('status', 'equalto', '경고')|list|length }}건 · 주의 {{ alerts|selectattr('status', 'equalto', '주의')|list|length }}건</span></h2>
+    <ul class="alerts">
+      {% for r in rules %}
+      <li>
+        <span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span>
+        <div>
+          <div class="alert-title">{{ r.title }}</div>
+          <div class="alert-detail">{{ r.detail }}</div>
+          <div class="evidence">기준: {{ r.criterion }}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="card-title">경영지표 <span class="count">공시 'Ⅳ. 경영지표' 그대로 · 직전 {{ ym_text(d.prev_ym) }} 대비</span></h2>
+  <table class="table">
+    <thead><tr><th>지표</th><th class="num">{{ d.base_ym[:4] }}.{{ d.base_ym[4:] }}</th><th class="num">직전</th><th class="num">변화(%p)</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><th scope="row">{{ r.name }}</th>
+        <td class="num">{{ '%.2f'|format(r.cur) if r.cur is not none else '—' }}%</td>
+        <td class="num muted">{{ '%.2f'|format(r.prev) if r.prev is not none else '—' }}%</td>
+        <td class="num">{% if r.delta is not none %}{{ '%+.2f'|format(r.delta) }}{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    {% if d.npl_ratio %}<tr><th scope="row">고정이하여신비율</th><td class="num">{{ '%.2f'|format(d.npl_ratio.cur) }}%</td>
+      <td class="num muted">{{ '%.2f'|format(d.npl_ratio.prev) }}%</td><td class="num">{{ '%+.2f'|format(d.npl_ratio.cur - d.npl_ratio.prev) }}</td></tr>{% endif %}
+    {% if d.assets %}<tr><th scope="row">자산총계 <span class="muted small">(억 원)</span></th><td class="num">{{ '{:,.0f}'.format(d.assets.cur / 100) }}</td>
+      <td class="num muted">{{ '{:,.0f}'.format(d.assets.prev / 100) if d.assets.prev is not none else '—' }}</td><td></td></tr>{% endif %}
+    {% if d.net_income %}<tr><th scope="row">당기순이익 <span class="muted small">(백만원, 반기 누적)</span></th><td class="num {% if d.net_income.cur < 0 %}neg{% endif %}">{{ '{:,.0f}'.format(d.net_income.cur) }}</td>
+      <td class="num muted">{{ '{:,.0f}'.format(d.net_income.prev) if d.net_income.prev is not none else '—' }}</td><td></td></tr>{% endif %}
+    </tbody>
+  </table>
+  {% if history|length > 1 %}
+  <p class="small">이 금고의 다른 기준일: {% for h in history %}{% if h.id != rec.id %}<a href="{{ url_for('mg.mg_detail', rid=h.id) }}">{{ ym_text(h.base_ym) }} ({{ h.grade.label }})</a>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
+  {% endif %}
+  <p class="notes">출처: <a href="{{ kfcc_url }}" target="_blank" rel="noopener">새마을금고중앙회 정기공시</a>를 {{ rec.created_at[:16] }}에 붙여 넣어 읽음.
+    다음 공시가 나오면 다시 붙여 넣어 주세요(같은 기준일은 새 내용으로 바뀝니다).</p>
+  {% if can_manage %}
+  <form method="post" action="{{ url_for('mg.mg_delete', rid=rec.id) }}" onsubmit="return confirm('이 진단 기록을 삭제할까요?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-small" type="submit">이 기록 삭제</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}새마을금고 건전성 · 기업 여신 조기경보 대시보드{% endblock %}
+{% macro pct(m) -%}{%- if m and m.cur is not none %}{{ '%.2f'|format(m.cur) }}%{% else %}—{% endif -%}{%- endmacro %}
+{% block content %}
+<div class="list-head">
+  <div>
+    <h1 class="page-title">새마을금고 건전성</h1>
+    <p class="muted">내 금고의 정기공시를 붙여 넣으면 순자본비율·연체율 등으로 위험 신호를 진단합니다. 지금까지 진단한 금고 {{ items|length }}곳.</p>
+  </div>
+  {% if items %}
+  <div class="sort-buttons" role="group" aria-label="정렬">
+    {% for key, label in sorts.items() %}
+    <a class="btn {% if key == sort %}btn-primary{% endif %}" href="{{ url_for('mg.mg_list', sort=key) }}"
+       {% if key == sort %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<section class="card mg-paste" id="paste">
+  <h2 class="card-title">공시 붙여 넣기 <span class="count">AI 없이 코드로 읽음 · 비용 0원</span></h2>
+  <ol class="mg-steps">
+    <li><a href="{{ kfcc_url }}" target="_blank" rel="noopener">새마을금고중앙회 정기공시</a>에서 금고 이름을 검색해 공시를 엽니다.</li>
+    <li>공시 화면에서 <b>Ctrl+A</b>(전체 선택) → <b>Ctrl+C</b>(복사)를 누릅니다. (맥은 Cmd+A, Cmd+C)</li>
+    <li>아래 칸에 <b>Ctrl+V</b>로 붙여 넣고 '진단하기'를 누릅니다.</li>
+  </ol>
+  {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('mg.mg_list') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <textarea name="text" rows="6" placeholder="여기에 공시 화면 전체를 붙여 넣으세요" required>{{ text }}</textarea>
+    <div class="mg-submit"><button class="btn btn-primary" type="submit">진단하기</button>
+      <span class="muted small">중앙회 사이트가 프로그램 자동 접속을 막고 있어, 사람이 연 화면을 붙여 넣는 방식으로 읽습니다.</span></div>
+  </form>
+  {% if not persistent %}<p class="muted tiny">지금은 임시 저장소라 서버가 다시 시작되면 진단 기록이 지워질 수 있습니다.</p>{% endif %}
+</section>
+
+{% if items %}
+<section class="card">
+  <div class="table-scroll">
+  <table class="table sb-table">
+    <thead><tr>
+      <th>건전성 등급</th><th>새마을금고</th><th>기준일</th><th class="num">총자산(억 원)</th>
+      <th class="num">순자본비율</th><th class="num">연체대출금비율</th><th class="num">손실위험도가중여신</th>
+      <th class="num">총자산순이익률</th><th class="num">유동성비율</th><th>경보</th>
+    </tr></thead>
+    <tbody>
+    {% for i in items %}
+    {% set st = {} %}{% for r in i.rules %}{% set _ = st.update({r.rule_id: r.status}) %}{% endfor %}
+    {% set cls = {'경고': 'cell-warn', '주의': 'cell-caution'} %}
+    {% set m = i.data.metrics %}
+    <tr>
+      <td class="nowrap"><span class="grade-dot grade-dot-{{ i.grade.level }}"></span><b>{{ i.grade.label }}</b>
+        <span class="muted tiny">{{ i.grade.score }}점</span></td>
+      <td><a class="report-link" href="{{ url_for('mg.mg_detail', rid=i.id) }}">{{ i.data.name }}</a>
+        {% if i.data.address %}<div class="muted tiny">{{ i.data.address }}</div>{% endif %}</td>
+      <td class="nowrap">{{ i.data.base_ym[:4] }}.{{ i.data.base_ym[4:] }}</td>
+      <td class="num">{{ '{:,.0f}'.format(i.data.assets.cur / 100) if i.data.assets and i.data.assets.cur is not none else '—' }}</td>
+      <td class="num {{ cls.get(st.M1, '') }}">{{ pct(m.net_capital) }}</td>
+      <td class="num {{ cls.get(st.M3, '') }}">{{ pct(m.overdue) }}</td>
+      <td class="num {{ cls.get(st.M4, '') }}">{{ pct(m.loss_weighted) }}</td>
+      <td class="num {{ cls.get(st.M5, '') }}">{{ pct(m.roa) }}</td>
+      <td class="num {{ cls.get(st.M6, '') }}">{{ pct(m.liquidity) }}</td>
+      <td class="sb-alerts">{% for r in i.alerts %}<span class="badge {{ 'badge-warn' if r.status == '경고' else 'badge-caution' }}" title="{{ r.detail }}">{{ {'M1': '순자본', 'M2': '위험가중자본', 'M3': '연체', 'M4': '손실위험여신', 'M5': '적자', 'M6': '유동성', 'M7': '경영실태평가', 'M8': '사고·제재'}.get(r.rule_id, r.title) }}</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="notes">누군가 공시를 붙여 넣은 금고만 보입니다(금고마다 가장 최근 기준일). 새마을금고 정기공시는 6월말·12월말 기준으로 1년에 두 번 나옵니다.</p>
+</section>
+{% endif %}
+
+<section class="card sb-guide">
+  <h2 class="card-title">새마을금고에 맡긴 돈은 얼마나 보호되나요?</h2>
+  <ul>
+    <li><b>예금·적금</b>은 2025년 9월 1일부터 금고 한 곳당 1인 <b>원금과 이자를 합쳐 1억 원</b>까지 새마을금고중앙회 예금자보호준비금으로 보호됩니다.</li>
+    <li><b>출자금은 보호 대상이 아닙니다.</b> 금고가 부실해지면 돌려받지 못할 수 있으니, 출자금이 많다면 그 금고의 등급과 추세를 꼭 확인하세요.</li>
+    <li>부실한 금고는 보통 이웃 금고에 합병되며, 이때 예금은 합병한 금고로 넘어갑니다.</li>
+  </ul>
+  <p class="muted tiny">공개 공시 기반 참고 지표이며, 행정안전부·중앙회의 경영실태평가나 적기시정조치 결정이 아닙니다.</p>
+</section>
+{% endblock %}

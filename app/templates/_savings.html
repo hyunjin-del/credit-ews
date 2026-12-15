@@ -60,6 +60,10 @@
   <h2 class="card-title">금융회사 안내</h2>
   <p>이 회사는 <b>금융회사</b>(업종코드 {{ data.info.induty_code or '—' }})입니다. 예금·보험금처럼 고객에게 돌려줄 돈이 부채로 잡혀
     부채비율·이자보상배율 같은 일반 기업 기준과 Altman Z''-Score로는 판단할 수 없어 <b>위험 등급을 매기지 않습니다</b>.</p>
+  {% if '새마을금고' in (data.info.corp_name or '') %}
+  <p><a class="btn btn-small" href="{{ url_for('mg.mg_list') }}">새마을금고 건전성 진단하기 →</a>
+    <span class="muted small">중앙회 정기공시를 복사해 붙여 넣으면 순자본비율·연체율 등으로 진단합니다.</span></p>
+  {% endif %}
   <p class="muted small">공시 경보(감사의견, 최대주주 변경, 자금조달, 부도·회생 등)는 그대로 점검합니다.
     전용 건전성 지표는 저축은행에 먼저 넣었습니다(은행·보험·증권은 다음 단계).</p>
   {% endif %}
