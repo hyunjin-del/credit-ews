@@ -490,7 +490,10 @@ def bank_detail(fin_cd: str):
     note_grade(f"sb:{fin_cd}", bank["grade"])  # 관심 목록의 '최근 확인 등급'을 새로
     panel = panel_from_view(view_for_bank(recent, fin_cd))
     link = dart_links(current_app.extensions["service"].db, [bank]).get(fin_cd)
-    return render_template("savings_detail.html", bank=bank, savings=panel, link=link, ym=overview["ym"],
+    from .jump import institution_targets
+    targets = institution_targets(bank["rules"], "sb", [row["key"] for row in panel["rows"]]
+                                  if not (panel.get("view") or {}).get("error") else [])
+    return render_template("savings_detail.html", bank=bank, savings=panel, link=link, ym=overview["ym"], targets=targets,
                            total=overview["total"])
 
 

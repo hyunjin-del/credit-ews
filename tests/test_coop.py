@@ -159,3 +159,12 @@ def test_without_key_shows_message(tmp_path):
                       "DATABASE_URL": "", **NO_LOGIN})
     html = app.test_client().get("/fi/agri").get_data(as_text=True)
     assert "DATA_GO_KR_KEY" in html
+
+
+def test_coop_detail_arrows_go_to_metric_rows(app, monkeypatch):
+    import re
+    monkeypatch.setattr(coop, "quarters_before", lambda today, n: ["202609", "202606", "202603", "202512"])
+    html = app.test_client().get("/fi/cu/009999").get_data(as_text=True)
+    hrefs = re.findall(r'class="jump" href="#([^"]+)"', html)
+    assert hrefs == ["metric-capital", "metric-npl", "metric-provision", "metric-roa", "metric-fixed_asset"]
+    assert all(f'id="{h}"' in html for h in hrefs)

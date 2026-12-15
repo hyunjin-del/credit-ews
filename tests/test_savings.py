@@ -1,6 +1,7 @@
 """금융회사·저축은행(F8) 테스트. 실제 예금보험공사·DART는 부르지 않습니다."""
 from datetime import date
 
+import re
 import pytest
 
 from app import create_app
@@ -315,3 +316,10 @@ def test_bank_overview_delta():
     ok = next(b for b in data["banks"] if b["code"] == "0100")
     assert ok["delta"]["ovduRt"] == pytest.approx(1.5) and data["prev_ym"] == "202603"
     assert sum(data["counts"].values()) == data["total"] == 21
+
+
+def test_bank_detail_arrows_go_to_indicator_rows(tmp_path):
+    html = fin_app(tmp_path, AnyQuarterKdic()).test_client().get("/savings/0000").get_data(as_text=True)
+    hrefs = re.findall(r'class="jump" href="#([^"]+)"', html)
+    assert "sbrow-bisTotCptRto" in hrefs and "sbrow-lqdtRto" in hrefs and len(hrefs) == 5  # S1~S5 모두
+    assert all(f'id="{h}"' in html for h in hrefs)

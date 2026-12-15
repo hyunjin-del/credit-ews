@@ -44,13 +44,15 @@
     <h2 class="card-title">조기경보 <span class="count">경고 {{ alerts|selectattr('status', 'equalto', '경고')|list|length }}건 · 주의 {{ alerts|selectattr('status', 'equalto', '주의')|list|length }}건</span></h2>
     <ul class="alerts">
       {% for r in bank.rules %}
-      <li>
+      {% set t = targets.get(r.rule_id) %}
+      <li id="alert-{{ r.rule_id }}">
         <span class="badge {{ {'경고': 'badge-warn', '주의': 'badge-caution', '정상': 'badge-ok'}.get(r.status, 'badge-unknown') }}">{{ r.status }}</span>
         <div>
           <div class="alert-title">{{ r.title }}</div>
           <div class="alert-detail">{{ r.detail }}</div>
           <div class="evidence">기준: {{ r.criterion }}</div>
         </div>
+        {% if t %}<a class="jump" href="{{ t.href }}" data-jump-rule="{{ r.rule_id }}" title="{{ t.label }}" aria-label="{{ r.title }} — {{ t.label }}">→</a>{% endif %}
       </li>
       {% endfor %}
     </ul>

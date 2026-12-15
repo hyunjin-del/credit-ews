@@ -164,7 +164,7 @@ a:hover { text-decoration: underline; }
   color: var(--accent); font-size: 17px; font-weight: 700; line-height: 1;
 }
 .alerts .jump:hover, .alerts .jump:focus-visible { background: var(--accent-soft); border-color: var(--accent); text-decoration: none; }
-[id^="rule-"], [id^="ratio-"], [id^="item-"], [id^="sbrow-"], [id^="filing-"], [id^="alert-"] { scroll-margin-top: 90px; }
+[id^="rule-"], [id^="ratio-"], [id^="item-"], [id^="sbrow-"], [id^="filing-"], [id^="metric-"], [id^="alert-"] { scroll-margin-top: 90px; }
 @keyframes jump-flash { 0%, 60% { background: #fff1b8; } 100% { background: transparent; } }
 tr.jump-hit > td, tr.jump-hit > th, li.jump-hit { animation: jump-flash 2.6s ease-out; }
 tr.jump-main > td, tr.jump-main > th { box-shadow: inset 0 2px 0 #f1c232, inset 0 -2px 0 #f1c232; }

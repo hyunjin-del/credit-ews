@@ -150,3 +150,14 @@ def test_detail_404_and_delete(app):
 
 def test_paste_requires_csrf(app):
     assert app.test_client().post("/mg", data={"text": JEJU}).status_code in (400, 403)
+
+
+def test_detail_arrows_go_to_indicator_rows(app):
+    import re
+    client = app.test_client()
+    html = client.get(post(client, JEJU).headers["Location"]).get_data(as_text=True)
+    hrefs = re.findall(r'class="jump" href="#([^"]+)"', html)
+    # M1~M6은 경영지표 표의 그 줄로, M7 등급·M8 사고·제재는 표에 없어 화살표 없음
+    assert hrefs == ["metric-net_capital", "metric-rwa_ratio", "metric-overdue", "metric-loss_weighted",
+                     "metric-roa", "metric-liquidity"]
+    assert all(f'id="{h}"' in html for h in hrefs)

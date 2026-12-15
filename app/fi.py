@@ -148,7 +148,10 @@ def coop_detail(kind: str, code: str):
     rows = [{"key": k, "name": LABELS[k], "cur": org["metrics"].get(k), "prev": org["prev"].get(k),
              "median": (data["industry"].get(k) or {}).get("median")}
             for k in ("capital", "npl", "provision", "roa", "cost_income", "fixed_asset", "assets", "net_income")]
-    return render_template("coop_detail.html", kind=kind, data=data, org=org, rows=rows, tab=kind, tabs=TABS)
+    from .jump import institution_targets
+    targets = institution_targets(org["rules"], kind, [r["key"] for r in rows])
+    return render_template("coop_detail.html", kind=kind, data=data, org=org, rows=rows, tab=kind, tabs=TABS,
+                           targets=targets)
 
 
 @bp.get("/fi/go/<path:key>")

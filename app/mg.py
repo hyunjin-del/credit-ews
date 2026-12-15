@@ -382,8 +382,10 @@ def mg_detail(rid: str):
     rows = [{"key": k, "name": LABELS[k], **v, "delta": (v["cur"] - v["prev"])
              if v.get("cur") is not None and v.get("prev") is not None else None}
             for k, v in d["metrics"].items()]
+    from .jump import institution_targets
+    targets = institution_targets(ev["rules"], "mg", [r["key"] for r in rows])
     return render_template("mg_detail.html", rec=rec, d=d, rules=ev["rules"], grade=ev["grade"], alerts=ev["alerts"],
-                           rows=rows, history=history, kfcc_url=KFCC_URL, can_manage=can_manage(), ym_text=_ym_text)
+                           rows=rows, targets=targets, history=history, kfcc_url=KFCC_URL, can_manage=can_manage(), ym_text=_ym_text)
 
 
 def history_is_latest(rec: dict) -> bool:
