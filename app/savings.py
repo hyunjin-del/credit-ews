@@ -22,9 +22,9 @@ import xml.etree.ElementTree as ET
 from datetime import date
 
 import requests
-from flask import Blueprint, abort, current_app, redirect, request, url_for
+from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
 
-from .early_warning import CAUTION, OK, UNKNOWN, WARN, RuleResult
+from .early_warning import CAUTION, OK, UNKNOWN, WARN, RuleResult, risk_grade
 
 KDIC_URL = "https://apis.data.go.kr/B190017/service/GetSavingsBankFinanceService/getFinanceStateList"
 SOURCE = "예금보험공사 '저축은행 주요 재무현황'(공공데이터포털)"
@@ -341,11 +341,155 @@ def savings_rules(v: dict, ind: dict, ym: str) -> list[RuleResult]:
     return rules
 
 
+# ---------------------------------------------------------------- 저축은행 전체 화면(/savings)
+SORTS = {
+    "risk": "위험한 순",
+    "bis": "BIS 낮은 순",
+    "npl": "고정이하여신 높은 순",
+    "ovdu": "연체율 높은 순",
+    "assets": "자산 큰 순",
+    "name": "이름순",
+}
+
+
+def _sort_key(sort: str):
+    big = float("inf")
+    keys = {
+        "risk": lambda b: (-b["grade"]["level"], -b["grade"]["score"], b["name"]),
+        "bis": lambda b: (b["values"]["bisTotCptRto"] if b["values"]["bisTotCptRto"] is not None else big, b["name"]),
+        "npl": lambda b: (-(b["values"]["nplRto"] or -big), b["name"]),
+        "ovdu": lambda b: (-(b["values"]["ovduRt"] or -big), b["name"]),
+        "assets": lambda b: (-(b["values"]["totAstAmt"] or -big), b["name"]),
+        "name": lambda b: b["name"],
+    }
+    return keys.get(sort, keys["risk"])
+
+
+def bank_overview(recent: list[tuple[str, list[dict]]], sort: str = "risk", query: str = "") -> dict:
+    """최근 분기 전체 저축은행의 지표·경보(S1~S5)·건전성 등급, 직전 분기 대비 변화."""
+    ym, rows = recent[0]
+    prev_ym, prev_rows = recent[1] if len(recent) > 1 else (None, [])
+    ind = industry_stats(rows)
+    prev_by = {r.get("finIstCd"): r for r in prev_rows}
+    banks = []
+    for row in rows:
+        values = values_of(row, rows)
+        rules = savings_rules(values, ind, ym)
+        prev = prev_by.get(row.get("finIstCd"))
+        pv = values_of(prev, prev_rows) if prev else {}
+        delta = {k: (values[k] - pv[k]) if values.get(k) is not None and pv.get(k) is not None else None
+                 for k in ("bisTotCptRto", "nplRto", "ovduRt")}
+        banks.append({"code": row.get("finIstCd"), "name": row.get("finIstNm", ""), "values": values, "delta": delta,
+                      "rules": rules, "grade": risk_grade(rules, []),
+                      "alerts": [r for r in rules if r.status in (WARN, CAUTION)]})
+    counts = {label: sum(1 for b in banks if b["grade"]["label"] == label) for label in ("위험", "주의", "관심", "정상")}
+    q = normalize_name(query)
+    shown = [b for b in banks if not q or q in normalize_name(b["name"])]
+    shown.sort(key=_sort_key(sort))
+    return {"ym": ym, "prev_ym": prev_ym, "banks": shown, "total": len(banks), "counts": counts, "industry": ind}
+
+
+def view_for_bank(recent: list[tuple[str, list[dict]]], code: str) -> dict | None:
+    """한 저축은행의 분기별 지표(기업 화면의 건전성 카드와 같은 모양). 없으면 None."""
+    latest = next((r for r in recent[0][1] if r.get("finIstCd") == code), None)
+    if latest is None:
+        return None
+    view = {"source": SOURCE, "quarters": [], "bank": {"code": code, "name": latest.get("finIstNm")},
+            "error": None, "candidates": [], "manual": False}
+    for ym, rows in recent:
+        row = next((r for r in rows if r.get("finIstCd") == code), None)
+        view["quarters"].append({"ym": ym, "values": values_of(row, rows) if row else None,
+                                 "industry": industry_stats(rows)})
+    return view
+
+
+def dart_links(db, banks: list[dict]) -> dict[str, str]:
+    """예금보험공사 코드 → DART 고유번호(이름이 같은 회사). 기업 화면(공시 경보)으로 가는 링크에 씁니다."""
+    try:
+        corps = db.search_corps("저축은행", limit=1000)
+    except Exception:  # noqa: BLE001 - 회사 목록이 아직 없으면 링크만 빠짐
+        return {}
+    by_name = {}
+    for c in corps:
+        by_name.setdefault(normalize_name(c["corp_name"]), c["corp_code"])
+    return {b["code"]: by_name[normalize_name(b["name"])] for b in banks if normalize_name(b["name"]) in by_name}
+
+
+def panel_from_view(view: dict | None, kind: str = "savings", can_manage: bool = False, corp_code: str | None = None) -> dict:
+    """건전성 카드(_savings.html)에 넘길 값: 분기 표(오래된 분기부터)와 추이 그래프."""
+    from .charts import ratio_chart
+    panel = {"kind": kind, "view": view, "rows": [], "charts": [], "can_manage": can_manage, "corp_code": corp_code}
+    if kind != "savings" or not view or not view["quarters"]:
+        return panel
+    quarters = list(reversed(view["quarters"]))
+    labels = [f"{q['ym'][2:4]}.{q['ym'][4:]}" for q in quarters]
+    panel["labels"] = labels
+    latest_ind = view["quarters"][0]["industry"]
+    for key, (name, unit) in FIELDS.items():
+        values = [(q["values"] or {}).get(key) for q in quarters]
+        median = (latest_ind.get(key) or {}).get("median")
+        panel["rows"].append({"key": key, "name": name, "unit": unit, "vals": values, "median": median})
+    for key, title, ref, ref_label in (("bisTotCptRto", "BIS 총자본비율", None, ""), ("nplRto", "고정이하여신비율", None, ""),
+                                       ("ovduRt", "연체율", None, ""), ("lqdtRto", "유동성비율", 100, "규제 100%")):
+        if key == "bisTotCptRto":
+            assets = (view["quarters"][0]["values"] or {}).get("totAstAmt")
+            ref = 8 if assets is not None and assets >= 10_000 else 7
+            ref_label = f"규제 {ref}%"
+        values = [(q["values"] or {}).get(key) for q in quarters]
+        if any(v is not None for v in values):
+            panel["charts"].append(ratio_chart(title, "%", labels, values, "line", ref, ref_label))
+    return panel
+
+
+def _recent_or_error():
+    service = current_app.extensions["service"].savings
+    if current_app.config["DEMO_MODE"]:
+        return None, "데모 모드에서는 저축은행 자료를 가져오지 않습니다(.env에 DART_API_KEY와 DATA_GO_KR_KEY를 넣으면 실제 자료)."
+    if service is None or service.client is None:
+        return None, "공공데이터포털 키(DATA_GO_KR_KEY)가 없어 저축은행 자료를 가져오지 못했습니다."
+    try:
+        recent = service.recent(date.today())
+    except KdicError as exc:
+        return None, str(exc)
+    if not recent:
+        return None, "예금보험공사 자료가 비어 있습니다."
+    return recent, None
+
+
 EXCLUDED_GRADE = {"label": "평가 제외", "level": 0, "score": 0, "z_score": None, "z_zone": "해당 없음",
                   "immediate": False, "model": "excluded"}
 
 
 bp = Blueprint("savings", __name__)
+
+
+@bp.get("/savings")
+def bank_list():
+    sort = request.args.get("sort", "risk")
+    sort = sort if sort in SORTS else "risk"
+    query = request.args.get("q", "").strip()[:40]
+    recent, error = _recent_or_error()
+    data = bank_overview(recent, sort, query) if recent else None
+    links = dart_links(current_app.extensions["service"].db, data["banks"]) if data else {}
+    return render_template("savings_list.html", data=data, error=error, sort=sort, sorts=SORTS, query=query,
+                           links=links, source=SOURCE)
+
+
+@bp.get("/savings/<fin_cd>")
+def bank_detail(fin_cd: str):
+    if not re.fullmatch(r"[0-9A-Za-z]{1,20}", fin_cd):
+        abort(404)
+    recent, error = _recent_or_error()
+    if error:
+        return render_template("error.html", message=error), 502
+    overview = bank_overview(recent)
+    bank = next((b for b in overview["banks"] if b["code"] == fin_cd), None)
+    if bank is None:
+        abort(404)
+    panel = panel_from_view(view_for_bank(recent, fin_cd))
+    link = dart_links(current_app.extensions["service"].db, [bank]).get(fin_cd)
+    return render_template("savings_detail.html", bank=bank, savings=panel, link=link, ym=overview["ym"],
+                           total=overview["total"])
 
 
 @bp.post("/company/<corp_code>/savings-match")

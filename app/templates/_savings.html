@@ -5,7 +5,8 @@
 <section class="card" id="savings">
   {% if savings.kind == 'savings' %}
   {% set view = savings.view %}
-  <h2 class="card-title">저축은행 건전성 지표 <span class="count">{{ view.source }} · 분기별</span></h2>
+  <h2 class="card-title">저축은행 건전성 지표 <span class="count">{{ view.source }} · 분기별 ·
+    <a href="{{ url_for('savings.bank_list') }}">전체 저축은행과 비교</a></span></h2>
   {% if view.error %}
   <p class="muted">{{ view.error }}</p>
   {% elif savings.rows %}
@@ -42,10 +43,10 @@
     S2 고정이하여신비율·S3 연체율 업계 상위 10% → 경고, 상위 25% → 주의 · S4 당기순손실 → 주의, ROA -1% 미만 → 경고 ·
     S5 유동성비율 100% 미만 → 경고, 120% 미만 → 주의. 최근 분기 자료는 공시까지 몇 달 걸립니다.</p>
   {% endif %}
-  {% if savings.can_manage and view.candidates %}
+  {% if savings.can_manage and savings.corp_code and view.candidates %}
   <details class="sb-match" {% if view.error and not savings.rows %}open{% endif %}>
     <summary class="small">예금보험공사 자료와 연결이 틀렸나요? 직접 고르기</summary>
-    <form method="post" action="{{ url_for('savings.set_match', corp_code=data.info.corp_code) }}" class="inline-form">
+    <form method="post" action="{{ url_for('savings.set_match', corp_code=savings.corp_code) }}" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <select name="fin_cd">
         <option value="">자동으로 찾기</option>

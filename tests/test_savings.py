@@ -255,3 +255,63 @@ def test_report_blocks_include_savings_quarters(tmp_path):
     blocks = {b.id: b for b in company_blocks(data)}
     assert "S-202606" in blocks and any("BIS 총자본비율" in line for line in blocks["S-202606"].lines)
     assert "Altman" in " ".join(blocks["G-위험등급"].lines) and "R1~R5" in " ".join(blocks["G-위험등급"].lines)
+
+
+# ---------------------------------------------------------------- 저축은행 전체 화면(/savings)
+class AnyQuarterKdic(FakeKdic):
+    """어느 분기를 물어도 자료를 주는 가짜(테스트 날짜와 상관없이 동작). 분기가 지날수록 OK저축은행 연체율 상승."""
+    def __init__(self, mine=None):
+        super().__init__({})
+        self.mine = mine or {}
+
+    def quarter(self, ym):
+        self.calls.append(ym)
+        bad = {"ovduRt": str(5 + (int(ym) % 100) / 3)}
+        rows = bank_rows(ym, {**bad, **self.mine})
+        rows[0]["bisTotCptRto"] = "6.5"   # 가나0저축은행: BIS 규제비율 미만 → 위험
+        rows[0]["totAstAmt"] = "900000"
+        return rows
+
+
+def test_bank_list_sorted_by_risk(tmp_path):
+    app = fin_app(tmp_path, AnyQuarterKdic())
+    with app.app_context():
+        app.extensions["service"].ensure_corp_codes()
+    html = app.test_client().get("/savings").get_data(as_text=True)
+    assert "저축은행 건전성" in html and "21곳" in html
+    first_row = html.split("<tbody>")[1].split("</tr>")[0]
+    assert "가나0저축은행" in first_row and "위험" in first_row
+    assert f"/company/{SAVINGS}" in html  # DART의 '오케이저축은행'과 이름으로 연결
+    assert "1억 원" in html and "출자금" in html
+
+
+def test_bank_list_search_and_sort(tmp_path):
+    client = fin_app(tmp_path, AnyQuarterKdic()).test_client()
+    html = client.get("/savings?q=ok").get_data(as_text=True)
+    body = html.split("<tbody>")[1]
+    assert "OK저축은행" in body and "가나1저축은행" not in body
+    html = client.get("/savings?sort=assets").get_data(as_text=True)
+    assert html.split("<tbody>")[1].split("</tr>")[0].count("OK저축은행") == 1  # 자산 13조로 가장 큼
+    assert client.get("/savings?sort=zzz").status_code == 200
+
+
+def test_bank_detail_page(tmp_path):
+    client = fin_app(tmp_path, AnyQuarterKdic()).test_client()
+    html = client.get("/savings/0000").get_data(as_text=True)
+    assert "가나0저축은행" in html and "위험" in html and "BIS 총자본비율" in html and "규제비율 7% 미만" in html
+    assert "직접 고르기" not in html  # 연결 고르기는 기업 화면에서만
+    assert client.get("/savings/9999").status_code == 404
+    assert client.get("/savings/bad!code").status_code == 404
+
+
+def test_bank_list_without_key(tmp_path):
+    html = fin_app(tmp_path, None).test_client().get("/savings").get_data(as_text=True)
+    assert "DATA_GO_KR_KEY" in html
+
+
+def test_bank_overview_delta():
+    recent = [(ym, bank_rows(ym, {"ovduRt": v})) for ym, v in (("202606", "9.0"), ("202603", "7.5"))]
+    data = sv.bank_overview(recent, "ovdu")
+    ok = next(b for b in data["banks"] if b["code"] == "0100")
+    assert ok["delta"]["ovduRt"] == pytest.approx(1.5) and data["prev_ym"] == "202603"
+    assert sum(data["counts"].values()) == data["total"] == 21

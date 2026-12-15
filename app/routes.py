@@ -127,25 +127,15 @@ def company(corp_code: str):
     )
 
 
-SAVINGS_CHARTS = [  # (칸, 제목, 기준선, 기준선 설명)
-    ("bisTotCptRto", "BIS 총자본비율", None, ""),
-    ("nplRto", "고정이하여신비율", None, ""),
-    ("ovduRt", "연체율", None, ""),
-    ("lqdtRto", "유동성비율", 100, "규제 100%"),
-]
-
-
 def _savings_panel(data: dict) -> dict | None:
-    """저축은행(F8) 건전성 카드에 쓸 값: 분기 표(오래된 분기부터)와 추이 그래프."""
+    """저축은행(F8) 건전성 카드에 쓸 값."""
     financial = data.get("financial")
     if not financial:
         return None
     from .report_routes import can_manage
-    panel = {"kind": financial["kind"], "view": financial["view"], "rows": [], "charts": [],
-             "can_manage": can_manage() and not current_app.config["DEMO_MODE"]}
-    view = financial["view"]
-    if financial["kind"] != "savings" or not view or not view["quarters"]:
-        return panel
+    from .savings import panel_from_view
+    return panel_from_view(financial["view"], financial["kind"], can_manage() and not current_app.config["DEMO_MODE"],
+                           data["info"]["corp_code"])
     from .savings import FIELDS
     quarters = [q for q in reversed(view["quarters"])]
     labels = [f"{q['ym'][2:4]}.{q['ym'][4:]}" for q in quarters]
