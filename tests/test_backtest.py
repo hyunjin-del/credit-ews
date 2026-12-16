@@ -274,10 +274,10 @@ def test_network_error_message_hides_api_key():
 
 
 def test_home_page_shows_backtest_proof_only_for_real_result(bt_app, demo_app):
-    assert "과거 검증: 1년 안에" not in demo_app.test_client().get("/").get_data(as_text=True)  # 예시 숫자는 안 씀
-    assert "공시 속 위험 신호를 읽어보세요" in bt_app.test_client().get("/").get_data(as_text=True)
+    assert "과거 검증: 1년 안에" not in demo_app.test_client().get("/companies").get_data(as_text=True)  # 예시 숫자는 안 씀
+    assert "공시 속 위험 신호를 읽어보세요" in bt_app.test_client().get("/companies").get_data(as_text=True)
     result = run_small(bt_app)
     bt.save(result, bt.Path(bt_app.config["BACKTEST_FILE"]).parent)
-    page = bt_app.test_client().get("/").get_data(as_text=True)
+    page = bt_app.test_client().get("/companies").get_data(as_text=True)
     danger = bt.grade_rate(result, "위험")["events"]
     assert f"상장사 {result['summary']['events']}곳 중\n    {danger}곳을 미리" in page

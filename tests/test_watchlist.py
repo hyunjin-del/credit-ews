@@ -75,10 +75,10 @@ def test_store_limit(app, monkeypatch):
 # ---------------------------------------------------------------- 별 누르기
 def test_search_results_show_stars(app):
     client = admin(app)
-    page = client.get("/?q=한빛").get_data(as_text=True)
+    page = client.get("/companies?q=한빛").get_data(as_text=True)
     assert 'class="star-form"' in page and f'data-corp="{HANBIT}"' in page and "관심기업에 담기" in page
     star(client, HANBIT)
-    page = client.get("/?q=한빛").get_data(as_text=True)
+    page = client.get("/companies?q=한빛").get_data(as_text=True)
     assert 'class="star on"' in page and "관심기업에서 빼기" in page
 
 
@@ -160,7 +160,7 @@ def test_store_error_is_reported(app, monkeypatch):
     assert "관심기업을 불러오지 못했습니다" in client.get("/watchlist").get_data(as_text=True)
     resp = star(client, HANBIT, fetch=True)
     assert resp.status_code == 409 and not resp.get_json()["ok"]
-    assert client.get("/?q=한빛").status_code == 200  # 별은 비어 보여도 검색은 됨
+    assert client.get("/companies?q=한빛").status_code == 200  # 별은 비어 보여도 검색은 됨
 
 
 def test_local_without_login_uses_one_list(tmp_path):
@@ -190,7 +190,12 @@ def test_sidebar_count_and_active_item(app):
     page = client.get("/reports").get_data(as_text=True)
     assert 'id="watch-count" >1<' in page or 'id="watch-count">1<' in page
     assert 'class="side-link active" href="/reports"' in page
-    assert 'class="side-link active" href="/"' in client.get(f"/company/{HANBIT}").get_data(as_text=True)
+    assert 'class="side-link active" href="/companies"' in client.get(f"/company/{HANBIT}").get_data(as_text=True)
+    # 첫 화면('/')은 서민금융기관 건전성, 메뉴 맨 위
+    home = client.get("/").get_data(as_text=True)
+    assert 'class="side-link active" href="/fi"' in home and "서민금융기관 건전성" in home
+    nav = home.split('id="side-links"')[1]
+    assert nav.index('href="/fi"') < nav.index('href="/companies"')
 
 
 def test_login_page_has_no_sidebar(app):

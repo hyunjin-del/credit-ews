@@ -11,7 +11,7 @@ def test_demo_home_shows_banner(demo_app):
 
 
 def test_demo_search_finds_virtual_companies(demo_app):
-    html = demo_app.test_client().get("/?q=가상").get_data(as_text=True)
+    html = demo_app.test_client().get("/companies?q=가상").get_data(as_text=True)
     assert "한빛정밀(가상)" in html and "새벽건설(가상)" in html and "푸른식품(가상)" in html
 
 
@@ -57,8 +57,8 @@ def test_invalid_code_returns_400(demo_app):
 # ---------- 가짜 DART를 쓰는 실제 모드 ----------
 def test_live_search_downloads_corp_codes_once(live_app, fake_client):
     client = live_app.test_client()
-    assert "테스트전자" in client.get("/?q=테스트").get_data(as_text=True)
-    client.get("/?q=005930")
+    assert "테스트전자" in client.get("/companies?q=테스트").get_data(as_text=True)
+    client.get("/companies?q=005930")
     assert fake_client.calls.count("corp_codes") == 1  # 두 번째 검색은 DB에 저장된 목록 사용
 
 
@@ -67,10 +67,10 @@ def test_switching_from_demo_to_live_replaces_demo_company_list(tmp_path, fake_c
     from app import create_app
     db_path = str(tmp_path / "shared.sqlite3")
     demo = create_app({"DEMO_MODE": True, "DART_API_KEY": "", "DATABASE_PATH": db_path})
-    assert "새벽건설(가상)" in demo.test_client().get("/?q=가상").get_data(as_text=True)
+    assert "새벽건설(가상)" in demo.test_client().get("/companies?q=가상").get_data(as_text=True)
 
     live = create_app({"DEMO_MODE": False, "DART_API_KEY": "k", "DATABASE_PATH": db_path, "DART_CLIENT": fake_client})
-    html = live.test_client().get("/?q=테스트").get_data(as_text=True)
+    html = live.test_client().get("/companies?q=테스트").get_data(as_text=True)
     assert "테스트전자" in html
     assert fake_client.calls.count("corp_codes") == 1
 
@@ -176,6 +176,15 @@ def test_repo_link_in_footer_only_when_configured(tmp_path):
 
 
 def test_demo_home_links_to_three_example_companies(demo_app):
-    html = demo_app.test_client().get("/").get_data(as_text=True)
+    html = demo_app.test_client().get("/companies").get_data(as_text=True)
     for code in ("99000001", "99000002", "99000003"):
         assert f"/company/{code}" in html
+
+
+def test_site_name_and_home_is_fi_landing(demo_app):
+    client = demo_app.test_client()
+    html = client.get("/").get_data(as_text=True)
+    assert "금융 건전성 조기경보" in html and "기업 여신 조기경보" not in html
+    assert "내 돈을 맡긴 저축은행·신협·농협·새마을금고" in html  # 첫 화면 = 서민금융기관 건전성
+    res = client.get("/?q=가상")  # 예전 검색 주소는 기업 검색으로
+    assert res.status_code == 302 and "/companies?q=" in res.headers["Location"]

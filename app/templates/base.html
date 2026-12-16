@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if login_required %}<meta name="robots" content="noindex, nofollow">{% endif %}
-  <title>{% block title %}기업 여신 조기경보 대시보드{% endblock %}</title>
+  <title>{% block title %}금융 건전성 조기경보{% endblock %}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script>
@@ -22,9 +22,9 @@
   {% set signed_in = current_user or not login_required %}
   {% set ep = request.endpoint or '' %}
   <header class="topbar">
-    <a class="brand" href="{{ url_for('main.index') }}">
+    <a class="brand" href="{{ url_for('main.home') }}">
       <span class="brand-mark">EWS</span>
-      <span class="brand-name">기업 여신 조기경보 대시보드</span>
+      <span class="brand-name">금융 건전성 조기경보</span>
     </a>
     {% if signed_in %}
     <form class="topsearch" action="{{ url_for('main.index') }}" method="get">
@@ -56,6 +56,10 @@
         </button>
       </div>
       <nav class="side-links" id="side-links">
+        <a class="side-link {% if ep in ('main.home', 'savings.bank_list', 'savings.bank_detail') or ep.startswith('mg.') or ep.startswith('fi.') %}active{% endif %}" href="{{ url_for('fi.landing') }}" title="서민금융기관 건전성">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5L12 4l8.5 5.5"/><path d="M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3.5 20h17"/></svg>
+          <span class="side-label">서민금융기관 건전성</span>
+        </a>
         <a class="side-link {% if ep in ('main.index', 'main.company') %}active{% endif %}" href="{{ url_for('main.index') }}" title="기업 검색">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
           <span class="side-label">기업 검색</span>
@@ -66,10 +70,6 @@
           <span class="side-count" id="watch-count" {% if not n_watch %}hidden{% endif %}>{{ n_watch }}</span>
         </a>
         {% set n_alert = monitor_unseen() %}
-        <a class="side-link {% if ep in ('savings.bank_list', 'savings.bank_detail') or ep.startswith('mg.') or ep.startswith('fi.') %}active{% endif %}" href="{{ url_for('fi.landing') }}" title="서민금융기관 건전성">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5L12 4l8.5 5.5"/><path d="M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3.5 20h17"/></svg>
-          <span class="side-label">서민금융기관 건전성</span>
-        </a>
         <a class="side-link {% if ep.startswith('monitor.') %}active{% endif %}" href="{{ url_for('monitor.feed') }}" title="경보 피드">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
           <span class="side-label">경보 피드</span>

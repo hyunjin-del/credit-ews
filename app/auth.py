@@ -91,7 +91,7 @@ def safe_next(target: str | None) -> str:
     """로그인 후 돌아갈 주소. 다른 사이트로 튀어 나가지 않게 이 사이트 안의 주소만 허용합니다."""
     if target and target.startswith("/") and not target.startswith(("//", "/\\")):
         return target
-    return url_for("main.index")
+    return url_for("main.home")
 
 
 def _admins() -> dict[str, str]:
@@ -258,7 +258,7 @@ def validate_signup(form) -> tuple[dict, list[str]]:
 @bp.route("/signup", methods=["GET", "POST"])
 def signup():
     if not current_app.config["LOGIN_REQUIRED"] or current_user():
-        return redirect(url_for("main.index"))
+        return redirect(url_for("main.home"))
     store = _store()
     if not store.persistent:
         return render_template("signup.html", closed=True, form={}, errors=[]), 503

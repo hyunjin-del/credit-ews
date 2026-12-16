@@ -6,7 +6,7 @@
 """
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, render_template, request, send_file
+from flask import Blueprint, abort, current_app, redirect, render_template, request, send_file, url_for
 
 from . import backtest, watchlist
 from .risk_report import rate
@@ -36,6 +36,16 @@ def inject_globals():
 
 
 @bp.route("/")
+def home():
+    """첫 화면은 서민금융기관 건전성. 예전 주소 '/?q=회사'로 오면 기업 검색 결과로 보냅니다."""
+    query = request.args.get("q", "").strip()
+    if query:
+        return redirect(url_for("main.index", q=query))
+    from .fi import landing
+    return landing()
+
+
+@bp.route("/companies")
 def index():
     query = request.args.get("q", "").strip()
     results, error = [], None

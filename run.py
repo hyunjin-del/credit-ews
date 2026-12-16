@@ -14,6 +14,6 @@ app = create_app()
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
     mode = "데모 모드(가상 데이터)" if app.config["DEMO_MODE"] else "실제 DART 데이터 모드"
-    print(f"\n  기업 여신 조기경보 대시보드 — {mode}")
+    print(f"\n  금융 건전성 조기경보 — {mode}")
     print(f"  브라우저에서 http://127.0.0.1:{port} 을 여세요. 끄려면 Ctrl+C\n")
     app.run(debug=True, port=port)

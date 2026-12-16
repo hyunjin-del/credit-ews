@@ -343,5 +343,5 @@ def test_live_index_shows_real_examples(tmp_path, fake_client):
                    DATABASE_PATH=str(tmp_path / "live.sqlite3"))
     client = app.test_client()
     login(client)
-    html = client.get("/").get_data(as_text=True)
+    html = client.get("/companies").get_data(as_text=True)
     assert "삼성전자" in html and "새벽건설" not in html
